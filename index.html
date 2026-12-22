@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>三峡大学 · 校园漫游</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="intro">
+  <canvas id="view" aria-label="三峡大学三维交互模型"></canvas>
+  <video id="tourVideo" muted playsinline preload="none" disablepictureinpicture aria-label="三峡大学校园巡游"></video>
+  <div id="markers"></div>
+  <header class="panel">
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 35V15l13 4v16M44 35V15l-13 4v16M17 19v-7l7-4 7 4v7M24 15v18M10 22v10m28-10v10M3 39q11-4 21 1 10-5 21-1"/>
+    </svg>
+    <div><strong>三峡大学</strong><small>CHINA THREE GORGES UNIVERSITY</small></div>
+    <span>校园漫游</span>
+  </header>
+  <nav class="panel" aria-label="浏览模式">
+    <button id="exterior"><i data-icon="map"></i>校园地图</button>
+    <button id="explore"><i data-icon="walk"></i>户外漫游</button>
+    <button id="interior"><i data-icon="door"></i>图书馆</button>
+  </nav>
+  <div class="actions">
+    <button id="replay" class="panel" title="重播校园巡游" aria-label="重播校园巡游"><i data-icon="play"></i></button>
+    <button id="tags" class="panel" title="显示或隐藏地标" aria-label="显示或隐藏地标" aria-pressed="true"><i data-icon="tag"></i></button>
+    <button id="help" class="panel" title="操作说明" aria-label="操作说明"><i data-icon="help"></i></button>
+    <button id="screen" class="panel" title="切换全屏" aria-label="切换全屏"><i data-icon="expand"></i></button>
+  </div>
+  <aside>
+    <button class="panel" id="compass" title="朝北" aria-label="朝北">
+      <svg viewBox="0 0 50 50" id="needle"><text x="25" y="11" text-anchor="middle" font-size="10" font-weight="700">N</text><path fill="#eb624b" d="M25 14L32 31L25 28L18 31Z"/><path fill="#47575a" d="M25 42L18 25L25 28L32 25Z"/></svg>
+    </button>
+    <div class="panel" id="zoom">
+      <button id="plus" title="放大" aria-label="放大"><i data-icon="plus"></i></button>
+      <button id="minus" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
+    </div>
+    <button id="reset" class="panel" title="恢复当前视角" aria-label="恢复当前视角"><i data-icon="focus"></i></button>
+  </aside>
+  <section id="info" class="panel">
+    <div class="eyebrow"><i data-icon="pin"></i><span id="area"></span></div>
+    <h1 id="name"></h1>
+    <p id="desc"></p>
+    <button id="go"><i data-icon="door"></i><span></span><i data-icon="arrow"></i></button>
+  </section>
+  <div id="film">
+    <div id="caption"><small id="chapter"></small><div id="title"></div></div>
+    <button id="skip">跳过巡游<i data-icon="skip"></i></button>
+    <div id="progress"></div>
+  </div>
+  <div id="player" class="panel">
+    <button id="openMap" title="打开校园地图" aria-label="打开校园地图"><canvas id="radar" width="448" height="256"></canvas></button>
+    <button id="choose" title="选择角色"><img id="portrait" alt=""><span><small>切换角色</small><b id="nickname"></b></span><i data-icon="up"></i></button>
+    <button id="pov" title="切换视角 (V)"><i data-icon="eye"></i><span></span><kbd>V</kbd></button>
+  </div>
+  <div id="location"><span id="district"></span><small>三峡大学 &nbsp; / &nbsp; CTGU</small></div>
+  <button id="interact"><kbd>E</kbd><span></span><i data-icon="arrow"></i></button>
+  <div id="walk" class="panel">
+    <button data-key="KeyW" aria-label="向前"><i data-icon="up"></i></button>
+    <button data-key="KeyA" aria-label="向左"><i data-icon="up"></i></button>
+    <button data-key="KeyS" aria-label="向后"><i data-icon="up"></i></button>
+    <button data-key="KeyD" aria-label="向右"><i data-icon="up"></i></button>
+  </div>
+  <footer id="tour" class="panel" aria-label="快速切换地点"></footer>
+  <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+  <dialog id="cast" aria-labelledby="castTitle">
+    <button class="dismiss" aria-label="关闭角色选择"><i data-icon="close"></i></button>
+    <h2 id="castTitle">选择漫游角色</h2>
+    <div id="choices"></div>
+  </dialog>
+  <dialog id="detail">
+    <button class="dismiss" aria-label="关闭地点介绍"><i data-icon="close"></i></button>
+    <h2></h2><p></p>
+  </dialog>
+  <dialog id="guide">
+    <button id="close" aria-label="关闭"><i data-icon="close"></i></button>
+    <h2>漫游指南</h2>
+    <h3>户外与图书馆</h3>
+    <p>拖动环顾，用 WASD、方向键或触屏方向键移动。按住 Shift 快跑。点击左下角头像换角色，按 V 或点击视角按钮切换第一、第三人称。</p>
+    <h3>探索地点</h3>
+    <p>靠近地标时按 E 或点击提示，可查看介绍、进入图书馆或返回室外。按 Esc 离开室内。点击地图标记或下方缩略图可快速换地点。</p>
+    <h3>校园地图</h3>
+    <p>室外小地图随镜头旋转，白色箭头指示朝向，黄点标记地标。点击小地图进入鸟瞰，拖动旋转，右键拖动平移，滚轮缩放。触屏可双指平移或捏合。点击右上角播放按钮可重看巡游。</p>
+    <p class="note">基于主校区原始沙盘和 OpenStreetMap 数据。图书馆阅览区参照实景影像建模，尺寸与布局为示意，仅供浏览。</p>
+  </dialog>
+  <div id="loading" role="status">正在载入三峡大学校园…</div>
+  <script src="campus.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

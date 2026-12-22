@@ -1,0 +1,608 @@
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { loadScene } from './scene.js';
+import { drawRadar } from './radar.js';
+
+import { character, names, portraits } from './characters.js';
+
+const $ = id => document.getElementById(id);
+const icons={
+  play:'M6 4l13 8-13 8z',skip:'M4 5l11 7-11 7zM19 5v14',
+  walk:'M14 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM5 13l2-4 5-2 4 5 4 1M12 7l-2 7-5 7m5-7 5 2 2 6',
+  eye:'M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
+  door:'M3 21h18M5 21V4l10-2v19M15 5h4v16m-7-9v1',
+  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  tag:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9.3 9a2.8 2.8 0 1 1 4.5 2.3c-1.1.8-1.8 1.1-1.8 2.5M12 17h.01',
+  focus:'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5m13-3a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  plus:'M5 12h14M12 5v14',minus:'M5 12h14',close:'M5 5l14 14M5 19 19 5',
+  arrow:'M4 12h16m-6-6 6 6-6 6',pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  up:'M5 14l7-7 7 7',
+  library:'M3 5q4-2 9 1 5-3 9-1v14q-5-2-9 1-5-3-9-1zM12 6v14',
+  block:'M3 21h18M5 21V4h10v17m0-12h4v12M9 8h2m-2 4h2m-2 4h2',
+  water:'M2 8q2 2 5 0t5 0 5 0 5 0M2 13q2 2 5 0t5 0 5 0 5 0M2 18q2 2 5 0t5 0 5 0 5 0',
+  sport:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2v20M5 5q8 7 0 14M19 5q-8 7 0 14',
+  home:'M3 10l9-7 9 7M5 9v12h14V9m-9 12v-8h4v8'
+};
+const svg=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
+document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=svg(el.dataset.icon));
+
+// Arrival coordinates are [ground X, ground Y, heading, approximate floor height].
+const places=[
+  {name:'图书馆',icon:'library',arrival:[-166,125,1.57,.26],at:[-114,125,26],target:[-151,124,5],eye:[-390,24,178],desc:'沿求索广场拾级而上，穿过玻璃门厅，探索二楼阅览空间。'},
+  {name:'求索溪',icon:'water',arrival:[-267,125,.23,.97],at:[-267,127,2],target:[-264,120,1.5],eye:[-325,31,58],desc:'沿溪而行，欣赏石桥、春花与两岸相连的校园步道。'},
+  {name:'文科楼群',icon:'block',arrival:[126,125,1.57,.67],at:[146,125,6],target:[146,125,5],eye:[-8,41,153],desc:'从弧形连廊望向中心广场，八条步道串起两侧教学楼。'},
+  {name:'中心体育场',icon:'sport',arrival:[-379,220,0,.34],at:[-379,241,4],target:[-382,241,3],eye:[-553,135,191],desc:'俯瞰椭圆形跑道、足球场和大学路旁的运动场地。'},
+  {name:'水电楼',icon:'block',arrival:[-483,433,0,.19],at:[-483,455,53],target:[-483,455,18],eye:[-423,301,77],desc:'圆形塔冠位于主楼中央，两翼沿教学区向东西展开。'},
+  {name:'全校鸟瞰',icon:'map',target:[-127,-98,0],eye:[-2387,442,2110],desc:'查看主校区全貌，点击地图上的地标前往各处。'},
+  {name:'计算机楼',icon:'block',arrival:[-239,5,1.57,0],at:[-185,5,27],target:[-185,5,9],eye:[-307,-52,95],desc:'从求索溪畔望向教学楼，桥面与校园道路在这里相接。'},
+  {name:'大学生体育馆',icon:'sport',arrival:[-209,241,1.57,.25],at:[-156,241,23],target:[-155,241,8],eye:[-270,184,81],desc:'沿图书馆北侧步道，近看体育馆的折板山墙。'},
+  {name:'南校门',icon:'block',arrival:[-329,-395,0,.32],at:[-324,-366,9],target:[-324,-366,4],eye:[-359,-446,31],desc:'沿大学路进入主校区。校门外观为原沙盘示意。'},
+  {name:'行政楼',icon:'block',arrival:[-236,-63,1.57,.18],at:[-191,-63,23],target:[-191,-63,8],eye:[-294,-92,84],desc:'位于计算机楼以南，沿溪分布的教学办公建筑之一。'},
+  {name:'东苑体育场',icon:'sport',arrival:[336,172,0,.45],at:[336,172,3],target:[336,172,3],eye:[170,66,188],desc:'位于文科楼群东侧，跑道东面是成片的室外球场。'},
+  {name:'沁苑体育场',icon:'sport',arrival:[-198,-516,0,.45],at:[-198,-516,3],target:[-198,-516,3],eye:[-373,-622,191],desc:'从主校区南部俯瞰运动场与周边宿舍。'},
+  {name:'南苑',icon:'block',arrival:[-420,-882,0,.22],at:[-420,-861,23],target:[-420,-861,7],eye:[-535,-919,94],desc:'从校园南端回望学生生活区。'},
+  {name:'智慧电力中心',icon:'block',arrival:[-378,620,0,.23],at:[-378,666,39],target:[-378,666,14],eye:[-477,570,82],desc:'从北侧教学区近看智慧电力中心。'},
+  {name:'生材楼',icon:'block',arrival:[13,-285,1.57,0],at:[74,-285,23],target:[74,-285,6],eye:[-132,-368,157],desc:'生物制药与材料化工教学实验中心楼。'}
+];
+const rooms=[
+  {name:'玻璃门厅',arrival:[0,-12.05,0],desc:'拖动环顾，使用 WASD 或屏幕方向键穿过玻璃门。'},
+  {name:'阅览区',arrival:[-5.85,-9.1,-.99],desc:'红木长桌与分隔书板围合出安静的自习座位。'},
+  {name:'开架书区',arrival:[2.12,-4.7,1.04],desc:'沿书架之间的过道行走，近看开放书架和分区标识。'},
+  {name:'窗边座位',arrival:[-10.38,7.27,2.19],desc:'从采光窗一侧回望阅览区和中央通道。'}
+];
+const view=$('view');
+const camera=new T.PerspectiveCamera(36,1,.8,6000);
+camera.up.set(0,0,1);
+const controls=new OrbitControls(camera,view);
+controls.screenSpacePanning=false;
+controls.minPolarAngle=.09;
+controls.maxPolarAngle=1.475;
+controls.rotateSpeed=.67;
+controls.minDistance=24;
+controls.maxDistance=5100;
+const keys=new Set();
+let renderer, campus, room, indoors=false, walking=false, index=0, stop=0, yaw=0, pitch=0;
+let flying=null, drag=null, dirty=true, shadowCenter=null, showTags=true;
+const player=new T.Vector3(), models=names.map((_,i)=>character(i));
+const sunlight=new T.Vector3(-680,990,1510);
+let selected=0, first=false, heading=0, phase=0, intro=null, action=null;
+let outdoors=null, sprint=0;
+const chasePitch=-.19;
+const vec=a=>new T.Vector3(...a);
+const current=()=>indoors?rooms[stop]:places[index];
+const clamp=T.MathUtils.clamp;
+const markers=places.map((p,i)=>{
+  if(!p.at) return null;
+  const b=document.createElement('button');
+  b.innerHTML=`<i>${svg(p.icon)}</i>${p.name}`;
+  b.onclick=()=>visit(i);
+  $('markers').append(b);
+  return b;
+});
+
+function layoutMarkers(distance) {
+  $('markers').hidden=walking||!!intro||!showTags;
+  if(walking||intro||!showTags)return;
+  const occupied=[];
+  const order=[index,...places.map((_,i)=>i).filter(i=>i!==index)];
+  for(const i of order){
+    const b=markers[i];
+    if(!b)continue;
+    const p=vec(places[i].at), projected=p.clone().project(camera);
+    const x=(1+projected.x)*innerWidth/2,y=(1-projected.y)*innerHeight/2-24;
+    const w=places[i].name.length*15+53;
+    const near=p.distanceTo(controls.target)<Math.max(170,distance*1.25);
+    const top=innerWidth<=660?162:116;
+    b.hidden=projected.z>1||projected.z< -1||!near||x<w/2+9||x>innerWidth-w/2-9||
+      y<top||y>innerHeight-108||(x<268&&y>innerHeight-222)||
+      (x>innerWidth-120&&Math.abs(y-innerHeight*.5)<135)||
+      occupied.some(q=>Math.abs(q.x-x)<(q.w+w)/2+12&&Math.abs(q.y-y)<71);
+    if (!b.hidden) {
+      b.style.transform=`translate(${x}px,${y}px) translate(-50%,-100%)`;
+      occupied.push({x,y,w});
+    }
+  }
+}
+
+function resetInput(){
+  keys.clear();
+  drag=null;
+  for(const b of $('walk').children)b.classList.remove('down');
+}
+
+function display() {
+  document.body.classList.toggle('inside',indoors);
+  document.body.classList.toggle('walking',walking);
+  $('exterior').classList.toggle('selected',!walking);
+  $('explore').classList.toggle('selected',walking&&!indoors);
+  $('interior').classList.toggle('selected',indoors);
+  $('name').textContent=current().name;
+  $('area').textContent='宜昌 · 主校区';
+  $('desc').textContent=current().desc;
+  $('go').querySelector('span').textContent=index===5?'前往图书馆':'在这里漫游';
+  $('go').firstElementChild.innerHTML=svg(index===5?'library':'walk');
+  $('pov').querySelector('span').textContent=first?'第一人称':'第三人称';
+  markers.forEach((b,i)=>b?.classList.toggle('selected',index===i));
+  const active=$('tour').children[indoors?stop:index];
+  for(const b of $('tour').children)b.classList.toggle('selected',b===active);
+  active?.scrollIntoView({block:'nearest',inline:'nearest'});
+  dirty=true;
+}
+
+function tour(){
+  $('tour').replaceChildren();
+  const list=indoors?rooms:places.slice(0,6);
+  list.forEach((place,i)=>{
+    const button=document.createElement('button');
+    button.innerHTML=`<img alt="" src="views/${indoors?'in':'out'}${i}.webp"><span>${place.name}</span>`;
+    button.onclick=()=>indoors?enter(i):visit(i);
+    $('tour').append(button);
+  });
+}
+
+function placeModel(){
+  const {root,shadows,pose}=models[selected];
+  root.removeFromParent();
+  shadows.removeFromParent();
+  if(!walking)return;
+  (indoors?room:campus).add(root);
+  if(!indoors)campus.add(shadows);
+  pose(0,false);
+}
+
+function visit(i,instant=false) {
+  if(walking||!$('tour').children.length){
+    if(walking&&!indoors)outdoors=snapshot();
+    walking=indoors=false;
+    resetInput();
+    tour();
+    instant=true;
+  }
+  index=i;
+  controls.enabled=true;
+  placeModel();
+  setLens(36,.8,6500);
+  const place=places[i],target=vec(place.target);
+  const scale=clamp((i===5 ? .99 : .78)/camera.aspect,1,2.25);
+  const offset=vec(place.eye).sub(target).multiplyScalar(scale);
+  if(instant||matchMedia('(prefers-reduced-motion: reduce)').matches){
+    flying=null;
+    controls.target.copy(target);
+    camera.position.copy(target).add(offset);
+    controls.update();
+  } else {
+    flying={start:performance.now(),from:controls.target.clone(),a:camera.position.clone().sub(controls.target),
+      target,offset,duration:clamp(controls.target.distanceTo(target)*.64+520,540,1100)};
+  }
+  display();
+}
+
+function setLens(fov,near,far){
+  Object.assign(camera,{fov,near,far});
+  camera.updateProjectionMatrix();
+}
+
+function snapshot(){
+  return {p:player.clone(),yaw,pitch,heading,index,stop,indoors,walking};
+}
+
+function walk(inside,i,state=null){
+  if(walking&&!indoors&&inside)outdoors=snapshot();
+  resetInput();
+  flying=null;
+  controls.enabled=false;
+  if(!walking||inside!==indoors){
+    indoors=inside;
+    tour();
+  }
+  walking=true;
+  sprint=phase=0;
+  if(inside)stop=i;
+  else index=i;
+  if(state){
+    player.copy(state.p);
+    ({yaw,pitch,heading,index,stop}=state);
+  } else {
+    const [x,y,angle,z]=current().arrival;
+    player.set(x,y,inside ? 0 : campus.userData.terrain.height(x,y,z)??z);
+    yaw=angle;
+    heading=yaw;
+    pitch=first?0:chasePitch;
+  }
+  placeModel();
+  setLens(walkFov(),indoors ? .034 : .07,indoors?75:400);
+  display();
+}
+function enter(i=0){walk(true,i)}
+function resumeOutside(){
+  walk(false,outdoors?.index??0,outdoors);
+}
+function togglePOV(){
+  first=!first;
+  pitch=clamp(pitch+(first ? -chasePitch : chasePitch),-.85,.85);
+  setLens(walkFov(),camera.near,camera.far);
+  display();
+}
+
+function move(dt) {
+  const held=(k,arrow)=>+(keys.has('Key'+k)||keys.has('Arrow'+arrow));
+  const forward=held('W','Up')-held('S','Down'),right=held('D','Right')-held('A','Left');
+  const model=models[selected];
+  const running=!indoors&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
+  const target=running&&!first&&(forward||right)?1:0;
+  if(sprint!==target){
+    sprint=T.MathUtils.damp(sprint,target,6,dt);
+    if(Math.abs(sprint-target)<.002)sprint=target;
+    dirty=true;
+  }
+  if(!forward&&!right){
+    if(phase){model.pose(0,false);phase=0;dirty=true;}
+    return;
+  }
+  const speed=indoors ? 2.65 : running ? 10 : 4.9;
+  const distance=dt*speed,steps=Math.ceil(distance/.18)||1;
+  const step=distance/(steps*Math.hypot(forward,right));
+  const dx=step*(Math.sin(yaw)*forward+Math.cos(yaw)*right);
+  const dy=step*(Math.cos(yaw)*forward-Math.sin(yaw)*right);
+  const p=player, start=p.clone();
+  const free=(x,y)=>Math.abs(x)<12.52&&Math.abs(y)<14.5&&!window.campus.obstacles.some(
+    ([cx,cy,w,h])=>Math.abs(cx-x)<w/2+.34&&Math.abs(cy-y)<h/2+.34);
+  for(let i=0;i<steps;i++) {
+    if(indoors){
+      if(free(p.x+dx,p.y))p.x+=dx;
+      if(free(p.x,p.y+dy))p.y+=dy;
+    } else {
+      if(dx)campus.userData.terrain.step(p,dx,0);
+      if(dy)campus.userData.terrain.step(p,0,dy);
+    }
+  }
+  const turn=Math.atan2(dx,dy)-heading;
+  heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*15);
+  phase+=dt*(speed>5?16:11);
+  model.pose(phase,p.distanceTo(start)>.001);
+  dirty=true;
+}
+
+function near(x,y,r){
+  return Math.hypot(x-player.x,y-player.y)<r;
+}
+function interaction(){
+  let place=null, label='', run;
+  let district;
+  if(indoors){
+    district='图书馆 · 二楼';
+    if(player.y<-10.6&&Math.abs(player.x)<2.7){
+      label='返回校园';run=resumeOutside;
+    } else if(player.x>2)place=rooms[2];
+    else if(player.x< -10)place=rooms[3];
+    else if(player.x< -1)place=rooms[1];
+  } else {
+    let nearest=Infinity;
+    for(const p of places){
+      if(!p.arrival)continue;
+      const distance=Math.hypot(p.arrival[0]-player.x,p.arrival[1]-player.y);
+      if(distance<nearest){nearest=distance;place=p;}
+    }
+    district=nearest<100?place.name:'主校区';
+    if(nearest>(place===places[0]?19:24))place=null;
+    if(near(-140,125,12)){
+      place=null;
+      label='进入图书馆二楼';run=()=>enter();
+    }
+  }
+  if($('district').textContent!==district)$('district').textContent=district;
+  if(place){
+    label='了解'+place.name;
+    run=()=>{
+      $('detail').querySelector('h2').textContent=place.name;
+      $('detail').querySelector('p').textContent=place.desc;
+      showDialog('detail');
+    };
+  }
+  action=run;
+  $('interact').hidden=!run;
+  if($('interact').querySelector('span').textContent!==label)$('interact').querySelector('span').textContent=label;
+}
+
+function follow(){
+  const model=models[selected],root=model.root;
+  root.position.copy(player);
+  root.rotation.z=Math.PI-heading;
+  const d=Math.cos(pitch);
+  const back=new T.Vector3(-Math.sin(yaw)*d,-Math.cos(yaw)*d,-Math.sin(pitch));
+  const focus=player.clone();
+  focus.z+=first ? model.eye : indoors ? .91 : 1.21;
+  let arm=indoors?2.6:3.28+sprint*.52;
+  if(!first){
+    if(indoors){
+      const ray=new T.Ray(focus,back),point=new T.Vector3();
+      const clip=(x,y,w,h,z)=>{
+        const box=new T.Box3(new T.Vector3(x-w/2,y-h/2,0),new T.Vector3(x+w/2,y+h/2,z));
+        if(ray.intersectBox(box,point))arm=Math.min(arm,focus.distanceTo(point)-.12);
+      };
+      for(const [x,y,w,h] of window.campus.obstacles)clip(x,y,w,h,w===3.02?1.18:3.5);
+      clip(0,-15,26,.25,5);clip(0,15,26,.25,5);
+      clip(-13,0,.3,30,5);clip(13,0,.3,30,5);
+      if(back.z>0)arm=Math.min(arm,(3.36-focus.z)/back.z);
+    } else {
+      const terrain=campus.userData.terrain;
+      arm=terrain.trace(focus,back,arm+.15).distance-.15;
+      // A bridge rail can obscure the character while clearing the higher camera target.
+      for(const level of [.94,.66]){
+        if(arm<=1.15)break;
+        const origin=player.clone();
+        origin.z+=level;
+        const sight=focus.clone().addScaledVector(back,arm).sub(origin);
+        const length=sight.length();
+        const hit=terrain.trace(origin,sight.normalize(),length).distance;
+        if(hit<length)arm=arm*hit/length-.16;
+      }
+    }
+    if(back.z<0)arm=Math.min(arm,(focus.z-player.z-.18)/-back.z);
+  }
+  root.visible=!first&&arm>1.15;
+  if(!root.visible)focus.z=player.z+model.eye;
+  camera.position.copy(focus);
+  if(root.visible)camera.position.addScaledVector(back,arm);
+  camera.lookAt(camera.position.clone().sub(back));
+  if(!indoors){
+    model.projectShadow(sunlight,campus.userData.terrain);
+    drawRadar($('radar'),campus.userData.map,places,player,yaw,root.visible?heading:yaw);
+  }
+  interaction();
+}
+
+function render(){
+  if(walking)follow();
+  if(!indoors){
+    const center=walking?player:controls.target;
+    const dist=camera.position.distanceTo(center);
+    const size=clamp(dist*1.05,walking?58:110,2350);
+    campus.fog.near=walking?65:dist*.94;
+    campus.fog.far=walking?380:dist*2.7+155;
+    campus.background.setHex(walking?0xb6ddf6:0xdceae6);
+    campus.userData.sky.visible=walking;
+    if(walking)campus.userData.sky.position.copy(camera.position);
+    if (!shadowCenter || center.distanceTo(shadowCenter)>size*.14 || Math.abs(shadowCenter.size-size)>size*.24) {
+      const sun=campus.userData.sun;
+      sun.target.position.copy(center);
+      sun.position.copy(center).add(sunlight);
+      const d=size*.78;
+      Object.assign(sun.shadow.camera,{left:-d,right:d,bottom:-d,top:d});
+      sun.shadow.camera.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate=true;
+      shadowCenter=center.clone();
+      shadowCenter.size=size;
+    }
+    if(!walking)yaw=Math.atan2(center.x-camera.position.x,center.y-camera.position.y);
+  }
+  $('needle').style.transform=`rotate(${-yaw}rad)`;
+  renderer.render(indoors?room:campus,camera);
+  layoutMarkers(camera.position.distanceTo(controls.target));
+  dirty=false;
+}
+
+// Cut points in the two 60 fps exports. The media clock also drives the HUD.
+const video=$('tourVideo');
+const chapters=[
+  [0,'三峡大学'],[3.8,'南校门'],[6.9,'文科楼群'],[10.3,'水电楼'],
+  [13.6,'中心体育场'],[16.8,'求索溪'],[20.4,'图书馆']
+];
+
+function caption(time) {
+  const i=chapters.findLastIndex(([start])=>time>=start);
+  if(i!==intro.shot){
+    intro.shot=i;
+    $('chapter').textContent='CTGU   /   '+String(i+1).padStart(2,'0')+'   —   '+String(chapters.length).padStart(2,'0');
+    $('title').textContent=chapters[i][1];
+  }
+  const end=chapters[i+1]?.[0]??video.duration;
+  const opacity=clamp(Math.min(i?time-chapters[i][0]:1,end-time)/.2,0,1);
+  video.style.opacity=opacity;
+  $('caption').style.opacity=opacity;
+  $('progress').style.transform=`scaleX(${time/video.duration||0})`;
+}
+
+function beginFilm(){
+  resetInput();
+  flying=null;
+  controls.enabled=false;
+  const session=intro={shot:-1};
+  const portrait=innerWidth<innerHeight;
+  video.className=portrait?'portrait':'landscape';
+  const src=portrait?'views/tour-portrait.mp4':'views/tour.mp4';
+  if(video.getAttribute('src')!==src)video.src=src;
+  else video.currentTime=0;
+  document.body.classList.add('intro');
+  caption(0);
+  video.play().catch(()=>{
+    // A missing file or a browser autoplay restriction must not block exploration.
+    if(intro===session)finishFilm();
+  });
+}
+
+function finishFilm(){
+  if(!intro)return;
+  intro=null;
+  video.pause();
+  document.body.classList.remove('intro');
+  controls.enabled=!walking;
+  dirty=true;
+}
+video.onended=finishFilm;
+video.onerror=finishFilm;
+
+function walkFov() {
+  // Preserve the width of the entrance in portrait view.
+  const halfAngle=first||indoors?34.5:29;
+  return T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(halfAngle))*clamp(.72/camera.aspect,1,1.45)));
+}
+function resize() {
+  camera.aspect=innerWidth/innerHeight;
+  if (walking) camera.fov=walkFov();
+  camera.updateProjectionMatrix();
+  // Limit the 3D buffer on high-DPI displays. DOM controls retain native resolution.
+  const ratio=Math.min(devicePixelRatio,1.8,Math.sqrt(1600000/(innerWidth*innerHeight)));
+  renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
+  dirty=true;
+}
+let last=0;
+function frame(t) {
+  const dt=clamp((t-last)/1000,0,.065);
+  last=t;
+  if(intro){
+    if(video.currentTime!==intro.time){
+      intro.time=video.currentTime;
+      caption(intro.time);
+    }
+    requestAnimationFrame(frame);
+    return;
+  }
+  if(flying) {
+    const f=flying, u=clamp((t-f.start)/f.duration,0,1),s=u*u*(3-2*u);
+    controls.target.lerpVectors(f.from,f.target,s);
+    camera.position.lerpVectors(f.a,f.offset,s).add(controls.target);
+    camera.position.z+=Math.sin(s*Math.PI)*Math.min(215,f.from.distanceTo(f.target)*.32);
+    controls.update();
+    if(u===1)flying=null;
+    dirty=true;
+  }
+  if(walking)move(dt);
+  if(dirty)render();
+  requestAnimationFrame(frame);
+}
+
+controls.addEventListener('change',()=>dirty=true);
+controls.addEventListener('start',()=>flying=null);
+view.addEventListener('pointerdown',e=>{
+  if(!walking)return;
+  view.setPointerCapture(e.pointerId);
+  drag={x:e.clientX,y:e.clientY,id:e.pointerId};
+});
+view.addEventListener('pointermove',e=>{
+  if(!walking||drag?.id!==e.pointerId)return;
+  yaw-=(e.clientX-drag.x)*.004;
+  pitch=clamp(pitch+(e.clientY-drag.y)*.004,first?-1.25:-.95,first?1.25:.49);
+  drag.x=e.clientX;drag.y=e.clientY;
+  dirty=true;
+});
+view.addEventListener('lostpointercapture',()=>drag=null);
+for(const btn of $('walk').children){
+  btn.onpointerdown=e=>{
+    btn.setPointerCapture(e.pointerId);
+    keys.add(btn.dataset.key);
+    btn.classList.add('down');
+  };
+  btn.onlostpointercapture=()=>{
+    keys.delete(btn.dataset.key);
+    btn.classList.remove('down');
+  };
+}
+function showDialog(id){
+  resetInput();
+  $(id).showModal();
+}
+window.addEventListener('keydown',e=>{
+  if(document.querySelector('dialog[open]'))return;
+  if(intro){
+    if(['Escape','Space','Enter'].includes(e.code)){e.preventDefault();finishFilm();}
+    return;
+  }
+  if(!walking)return;
+  if(e.code==='Escape'&&indoors)resumeOutside();
+  else if(e.code==='KeyV'&&!e.repeat)togglePOV();
+  else if(e.code==='KeyE'&&!e.repeat)action?.();
+  else if(/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)){
+    keys.add(e.code);
+    e.preventDefault();
+  }
+});
+window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('blur',resetInput);
+$('compass').onclick=()=>{
+  if(walking)yaw=0;
+  else{
+    flying=null;
+    const offset=camera.position.clone().sub(controls.target);
+    camera.position.copy(controls.target).add(new T.Vector3(0,-Math.hypot(offset.x,offset.y),offset.z));
+    controls.update();
+  }
+  dirty=true;
+};
+function zoom(factor){
+  flying=null;
+  camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
+  controls.update();
+}
+$('plus').onclick=()=>zoom(.73);
+$('minus').onclick=()=>zoom(1/.73);
+$('reset').onclick=()=>walking?walk(indoors,indoors?stop:index):visit(index);
+$('go').onclick=()=>index===5?visit(0):walk(false,index);
+$('explore').onclick=()=>{
+  if(indoors||index===5)resumeOutside();
+  else if(!walking)walk(false,index);
+};
+$('exterior').onclick=()=>visit(5);
+$('openMap').onclick=$('exterior').onclick;
+$('interior').onclick=()=>enter();
+$('skip').onclick=finishFilm;
+$('replay').onclick=beginFilm;
+$('pov').onclick=togglePOV;
+$('interact').onclick=()=>action?.();
+$('choose').onclick=()=>showDialog('cast');
+function choose(i){
+  models[selected].root.removeFromParent();
+  models[selected].shadows.removeFromParent();
+  selected=i;
+  placeModel();
+  $('nickname').textContent=names[i];
+  $('portrait').src=$('choices').children[i].querySelector('img').src;
+  for(const b of $('choices').children)b.setAttribute('aria-pressed',String(b===$('choices').children[i]));
+  $('cast').close();
+  dirty=true;
+}
+$('tags').onclick=()=>{
+  showTags=!showTags;
+  $('tags').setAttribute('aria-pressed',String(showTags));
+  layoutMarkers(camera.position.distanceTo(controls.target));
+};
+$('screen').onclick=async()=>{
+  if(document.fullscreenElement)await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
+};
+if(!document.fullscreenEnabled)$('screen').hidden=true;
+$('help').onclick=()=>showDialog('guide');
+for(const dialog of document.querySelectorAll('dialog')){
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
+}
+
+async function start(){
+  renderer=new T.WebGLRenderer({canvas:view,antialias:true,stencil:true,alpha:false,powerPreference:'high-performance'});
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate=false;
+  [campus,room]=await Promise.all([loadScene(false),loadScene(true)]);
+  portraits(renderer,models).forEach((src,i)=>{
+    const button=document.createElement('button');
+    button.innerHTML=`<img alt="" src="${src}"><span>0${i+1} · ${names[i]}</span>`;
+    button.onclick=()=>choose(i);
+    $('choices').append(button);
+  });
+  choose(0);
+  resize();
+  window.addEventListener('resize',resize);
+  // Leave the playable scene ready underneath the video, including on replay.
+  walk(false,0);
+  render();
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.body.classList.remove('intro');
+  else beginFilm();
+  $('loading').hidden=true;
+  requestAnimationFrame(frame);
+}
+start().catch(err=>{
+  console.error(err);
+  $('loading').textContent='模型加载失败，请使用支持 WebGL 2 的新版 Chrome 或 Edge 打开完整文件夹中的 index.html。';
+});
