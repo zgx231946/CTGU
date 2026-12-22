@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { terrain } from './terrain.js';
 import { damage } from './damage.js';
+import { creek, leaves, woodland } from './landscape.js';
 import { campusMap } from './radar.js';
 
 const palette = window.campus.colors;
@@ -178,8 +179,11 @@ export async function loadScene(inside) {
       }
     }
     let type='solid';
+    if(!inside&&leaves.has(name))type='canopy';
+    if(!inside&&['波光','湖岸'].includes(name)&&coords[2]===143)continue;
     if (inside && ['地砖','板缝','浅铝'].includes(name) && coords[2]<=0) type='floor';
     if (!inside && ['草甸','石板','溪流','草皮','条草','支路','柏油','坡地'].includes(name) && coords[2]<1000) type='ground';
+    if(!inside&&name==='溪流'&&coords[2]===132)type='creek';
     if (['窗景','灯管','隔断'].includes(name)) type=name;
     if (!inside && name==='校红') type='text'+pos;
     if (!groups.has(type)) groups.set(type,[]);
@@ -192,7 +196,7 @@ export async function loadScene(inside) {
     const vertices=items.reduce((k,a)=>k+a.coords.length/3,0);
     const xyz=new Float32Array(vertices*3), colors=new Float32Array(vertices*3);
     const idx=new Uint32Array(items.reduce((k,a)=>k+a.indices.length,0));
-    const ground=type==='ground'||type==='floor';
+    const ground=type==='ground'||type==='floor'||type==='creek';
     const uv=ground||type==='窗景'? new Float32Array(vertices*2):null;
     let i=0,j=0;
     for (const {name,coords,indices} of items) {
@@ -205,6 +209,7 @@ export async function loadScene(inside) {
         const y=xyz[i*3+1]=coords[k+1]/1000;
         const z=xyz[i*3+2]=coords[k+2]/1000;
         let f=1;
+        if(type==='canopy')f=.66+.18*Math.sin(x*11+y*22)+.32*Math.min(1,z*.13);
         if (type==='solid') {
           f=inside ? .69+.31*Math.min(1,z*1.35) : .75+.25*Math.min(1,z*.12);
           if (glass) f*=.84+.34*Math.sin((x+y)*.14+z*.32)+z*.014;
@@ -240,11 +245,18 @@ export async function loadScene(inside) {
       map.wrapS=T.RepeatWrapping;
       mat=new T.MeshBasicMaterial({map,side:T.DoubleSide});
     }
+    if(type==='canopy'){
+      mat.flatShading=false;
+      scene.userData.woodland=woodland(scene,items);
+      addTiles(scene,geometry,mat);
+      continue;
+    }
     if(!inside&&type==='solid'){
       addTiles(scene,geometry,mat);
       continue;
     }
     const mesh=new T.Mesh(geometry,mat);
+    if(type==='creek')scene.userData.creek=creek(scene,mesh);
     mesh.receiveShadow=true;
     mesh.castShadow=!ground && type==='solid';
     if(!inside&&!ground)scene.userData.damage.register(mesh);

@@ -69,6 +69,7 @@ controls.maxDistance=5100;
 const keys=new Set();
 let renderer, campus, room, indoors=false, walking=false, index=0, stop=0, yaw=0, pitch=0;
 let flying=null, drag=null, dirty=true, shadowCenter=null, showTags=true;
+let byWater=false,waterFrame=0;
 const player=new T.Vector3(), models=names.map((_,i)=>character(i));
 const sunlight=new T.Vector3(-680,990,1510);
 let selected=0, first=false, heading=0, phase=0, intro=null, action=null;
@@ -534,6 +535,9 @@ function render(){
   effects.place(walking&&!indoors?weapon:0,player,camera,ride,models[selected].root.visible);
   if(!indoors){
     const center=walking?player:controls.target;
+    campus.userData.woodland(camera.position);
+    byWater=campus.userData.creek(camera,last/1000);
+    waterFrame=last;
     const dist=camera.position.distanceTo(center);
     const size=clamp(dist*1.05,walking?58:110,2350);
     campus.fog.near=walking?(ride?.spec.air?170:65):dist*.94;
@@ -655,6 +659,7 @@ function frame(t) {
       }
     }
   }
+  if(byWater&&!indoors&&t-waterFrame>50&&!document.querySelector('dialog[open]')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)dirty=true;
   if(dirty)render();
   requestAnimationFrame(frame);
 }

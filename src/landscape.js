@@ -1,0 +1,237 @@
+import * as T from 'three';
+import { Water } from 'three/addons/objects/Water.js';
+
+export const leaves=new Set(['深绿','嫩绿','香樟','松青','银杏','柳叶','花白','春桃','樱花']);
+
+// Seed each plant by its position so revisiting a bank never changes its shape.
+function randomAt(x,y){
+  let seed=Math.round(x*8191+y*131071);
+  return ()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+}
+
+function ripples(){
+  const size=128,bytes=new Uint8Array(size*size*4);
+  const random=randomAt(17,43);
+  const waves=Array.from({length:21},()=>[
+    Math.floor(random()*7)-3,1+Math.floor(random()*12),random()*6.28
+  ]);
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    let x=0,y=0;
+    for(const [u,v,phase] of waves){
+      const f=Math.cos((u*i+v*j)*2*Math.PI/size+phase);
+      x+=u*f;
+      y+=v*f;
+    }
+    bytes.set([128+x*2,128+y*1.4,255,255],4*(j*size+i));
+  }
+  const map=new T.DataTexture(bytes,size,size);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=map.needsUpdate=true;
+  return map;
+}
+
+function batch(scene,shape,material,limit,breakable=false){
+  const mesh=new T.InstancedMesh(shape,material,limit);
+  mesh.count=0;
+  mesh.receiveShadow=true;
+  if(breakable)scene.userData.damage.register(mesh);
+  scene.add(mesh);
+  const item=new T.Object3D();
+  function put(color,x,y,z,w,d,h,rx=0,ry=0,rz=0){
+    if(mesh.count>=limit)return;
+    item.position.set(x,y,z);
+    item.scale.set(w,d,h);
+    item.rotation.set(rx,ry,rz,'ZXY');
+    item.updateMatrix();
+    mesh.setMatrixAt(mesh.count,item.matrix);
+    mesh.setColorAt(mesh.count++,color);
+  }
+  function finish(){
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    mesh.computeBoundingSphere();
+  }
+  return {mesh,put,finish};
+}
+
+// Follow the actual two edges of the exported creek strip, including its bends.
+function banks(scene,points){
+  const rock=batch(scene,new T.DodecahedronGeometry(1),new T.MeshLambertMaterial({flatShading:true}),5000);
+  const reed=batch(scene,new T.ConeGeometry(1,1,4).rotateX(Math.PI/2),new T.MeshLambertMaterial(),12000);
+  const pad=batch(scene,new T.CircleGeometry(1,10,.25,5.7),new T.MeshLambertMaterial({side:T.DoubleSide}),2000);
+  const random=randomAt(39,26),color=new T.Color();
+  for(let k=0;k<points.length;k+=12){
+    for(const [a,b] of [[0,3],[9,6]]){
+      const x=points[k+a],y=points[k+a+1],dx=points[k+b]-x,dy=points[k+b+1]-y;
+      const length=Math.hypot(dx,dy),sign=a===0?1:-1;
+      const nx=-dy*sign/length,ny=dx*sign/length;
+      for(let s=.2;s<length;s+=.58+random()*.73){
+        const px=x+dx*s/length,py=y+dy*s/length;
+        const r=.17+random()*.3;
+        rock.put(color.setHex(0xa99e83).multiplyScalar(.43+random()*.66),
+          px,py,.14,r*1.63,r,r*.74,random()*.46,0,Math.atan2(dy,dx));
+        if(random()<.21){
+          for(let j=0;j<14;j++){
+            const offset=.13+random()*.42;
+            reed.put(color.setHSL(.17+random()*.09,.41,.27+random()*.21),
+              px+nx*offset+random()*.5-.25,py+ny*offset+random()*.5-.25,.32,
+              .033,.034,.44+random()*.93,random()-.5,random()-.5,random()*6);
+          }
+        }
+        if(random()<.058)for(let j=0;j<7;j++){
+          const offset=.54+random()*1.49,r=.09+random()*.17;
+          pad.put(color.setHSL(.21+random()*.08,.46,.28+random()*.19),
+            px+nx*offset+random()-.5,py+ny*offset+random()-.5,.155+j*.003,r,r,1,0,0,random()*6);
+        }
+      }
+    }
+  }
+  for(const group of [rock,reed,pad])group.finish();
+}
+
+export function creek(scene,base){
+  const geom=base.geometry.clone();
+  const points=geom.attributes.position.array;
+  const elevation=points[2];
+  banks(scene,points);
+  geom.translate(0,0,-elevation);
+  const water=new Water(geom,{
+    textureWidth:512,textureHeight:384,waterNormals:ripples(),distortionScale:1.45,
+    sunDirection:new T.Vector3(-.4,.71,.57).normalize(),sunColor:0xfff7d8,
+    waterColor:0x16817f,fog:true,side:T.DoubleSide
+  });
+  water.position.z=elevation;
+  water.material.uniforms.size.value=15;
+  // Water's shader assumes Y-up. The Blender export and its mirror plane use Z-up.
+  water.material.fragmentShader=water.material.fragmentShader
+    .replace('worldPosition.xz','worldPosition.xy')
+    .replace('noise.xzy * vec3( 1.5, 1.0, 1.5 )','noise.xyz * vec3( 1.1, 1.1, 1.0 )')
+    .replace('surfaceNormal.xz','surfaceNormal.xy')
+    .replace('float rf0 = 0.3;', 'float rf0 = 0.17;')
+    .replace('vec3 outgoingLight = albedo;',`
+      vec3 outgoingLight=mix(albedo,waterColor,0.26);
+      outgoingLight+=vec3(.75,.91,1.)*smoothstep(.19,.33,noise.y)*.12;`);
+  water.receiveShadow=true;
+  scene.add(water);
+  // Reuse the mirror texture between camera changes while the normal map flows.
+  const reflect=water.onBeforeRender;
+  const last=new T.Matrix4();
+  let stamp=-Infinity;
+  water.onBeforeRender=(renderer,scene,camera)=>{
+    const now=performance.now();
+    if(last.equals(camera.matrixWorld)&&now-stamp<350)return;
+    reflect(renderer,scene,camera);
+    last.copy(camera.matrixWorld);
+    stamp=now;
+  };
+  return (camera,time)=>{
+    const {x,y,z}=camera.position;
+    let near=false;
+    if(z<130)for(let i=0;i<points.length;i+=12){
+      const x0=points[i],y0=points[i+1],dx=points[i+3]-x0,dy=points[i+4]-y0;
+      const t=T.MathUtils.clamp(((x-x0)*dx+(y-y0)*dy)/(dx*dx+dy*dy),0,1);
+      if(Math.hypot(x-x0-t*dx,y-y0-t*dy)<106){near=true;break}
+    }
+    water.visible=near;
+    base.visible=!near;
+    water.material.uniforms.time.value=time;
+    return near;
+  };
+}
+
+// Find connected crowns without assuming a fixed number of rings per tree.
+function crowns(items){
+  const result=[];
+  for(const {name,coords:p,indices} of items){
+    const parent=Int32Array.from({length:p.length/3},(_,i)=>i);
+    function root(i){
+      while(i!==parent[i])i=parent[i]=parent[parent[i]];
+      return i;
+    }
+    for(let i=0;i<indices.length;i+=3){
+      const a=root(indices[i]);
+      parent[root(indices[i+1])]=a;
+      parent[root(indices[i+2])]=a;
+    }
+    const bounds=new Map(),v=new T.Vector3();
+    for(let i=0;i<parent.length;i++){
+      const key=root(i);
+      if(!bounds.has(key))bounds.set(key,new T.Box3());
+      bounds.get(key).expandByPoint(v.fromArray(p,i*3).multiplyScalar(.001));
+    }
+    for(const box of bounds.values()){
+      const size=box.getSize(new T.Vector3()),r=(size.x+size.y)/4;
+      if(r<.7||size.z<1.5||r>12)continue;
+      const {x,y,z}=box.getCenter(new T.Vector3());
+      result.push({x,y,z,r,h:size.z/2,color:new T.Color().fromArray(window.campus.colors[name])});
+    }
+  }
+  return result;
+}
+
+function leafTexture(){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=128;
+  const ctx=canvas.getContext('2d'),random=randomAt(7,33);
+  for(let i=0;i<310;i++){
+    const a=i*2.4,r=Math.sqrt(random())*57;
+    const value=Math.floor(152+random()*103);
+    ctx.fillStyle='rgb('+value+','+value+','+value+')';
+    ctx.beginPath();
+    ctx.ellipse(64+r*Math.cos(a),64+r*Math.sin(a),3+random()*6,2+random()*2,a,0,Math.PI*2);
+    ctx.fill();
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  return map;
+}
+
+export function woodland(scene,items){
+  const all=crowns(items);
+  const cluster=new T.PlaneGeometry(1,1,2,2);
+  const p=cluster.attributes.position;
+  for(let i=0;i<p.count;i++)p.setZ(i,-.57*(p.getX(i)**2+p.getY(i)**2));
+  cluster.computeVertexNormals();
+  const foliage=batch(scene,cluster,new T.MeshLambertMaterial({
+    map:leafTexture(),side:T.DoubleSide,alphaTest:.41
+  }),15000,true);
+  const branch=batch(scene,new T.CylinderGeometry(.43,1,1,6).rotateX(Math.PI/2),
+    new T.MeshLambertMaterial(),2800,true);
+  const bark=new T.Color(0x725039),shade=new T.Color();
+  const last=new T.Vector3(Infinity,0,0);
+  return position=>{
+    if(last.distanceTo(position)<18)return;
+    last.copy(position);
+    branch.mesh.count=foliage.mesh.count=0;
+    const nearby=[];
+    for(const crown of all){
+      const d=position.distanceToSquared(crown);
+      if(d<100**2)nearby.push({crown,d});
+    }
+    nearby.sort((a,b)=>a.d-b.d);
+    for(const {crown,d:distance} of nearby){
+      if(foliage.mesh.count>=15000)break;
+      const {x,y,z,r,h,color}=crown;
+      const random=randomAt(x,y);
+      for(let i=0;i<4;i++){
+        const a=i*1.57+random()*.9;
+        const length=Math.hypot(h*.95,r*.73);
+        branch.put(bark,x+.34*r*Math.cos(a),y+.34*r*Math.sin(a),z-h*.85,
+          .055*r,.055*r,length,0,Math.atan2(r*.73,h*.95),a);
+      }
+      const n=distance<48**2?50:19;
+      for(let i=0;i<n;i++){
+        const a=i*2.4+random()*.55,t=2*(i+.5)/n-1;
+        const spread=r*Math.sqrt(1-t*t)*(.9+random()*.16);
+        const w=r*(.55+random()*.37);
+        shade.copy(color).multiplyScalar(.84+.38*t+random()*.72);
+        foliage.put(shade,x+Math.cos(a)*spread,y+Math.sin(a)*spread,z+h*t,
+          w,w*(.8+.43*random()),w,Math.acos(t)+random()*.55-.27,0,a+1.57);
+      }
+    }
+    branch.finish();
+    foliage.finish();
+  };
+}
