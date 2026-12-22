@@ -88,7 +88,7 @@ export function traffic(scene,{lanes,cars}){
   const length=route.getLength(),at=d=>route.getPointAt((d/length+1)%1);
   const entries=cars.map((_,i)=>({
     d:(i+.45)*length/cars.length,pace:7+i%5,speed:7,position:new T.Vector3(),dir:new T.Vector3(),
-    index:Math.floor(i/2),group:i%2
+    color:new T.Color(colors[i%colors.length]),group:i%2
   }));
   const batches=[false,true].map((tall,g)=>{
     const {root,paint}=trafficModel(tall);
@@ -99,7 +99,7 @@ export function traffic(scene,{lanes,cars}){
       mesh.frustumCulled=false;
       mesh.receiveShadow=true;
       scene.add(mesh);
-      if(material===paint)for(let i=0;i<mesh.count;i++)mesh.setColorAt(i,new T.Color(colors[(2*i+g)%colors.length]));
+      if(material===paint)mesh.setColorAt(0,entries[g].color);
       return mesh;
     });
   });
@@ -119,7 +119,9 @@ export function traffic(scene,{lanes,cars}){
   }
   const matrix=new T.Matrix4(),local=new T.Matrix4();
   const footprint=new T.Vector3(1.24,2.51,1);
-  function update(dt,player,margin){
+  const bounds=new T.Sphere(new T.Vector3(),3);
+  function update(dt,player,margin,frustum){
+    let visible=false;
     for(const [i,car] of entries.entries()){
       const {position:p,dir:v}=car;
       const gap=(entries[(i+1)%entries.length].d-car.d+length)%length;
@@ -135,24 +137,43 @@ export function traffic(scene,{lanes,cars}){
       car.d=(car.d+Math.min(car.speed*dt,Math.max(0,room)))%length;
       p.copy(at(car.d));
       v.subVectors(at(car.d+1),at(car.d-1)).normalize();
+      bounds.center.copy(p);
+      if(frustum.intersectsSphere(bounds))visible=true;
+    }
+    // Draw one last frame when the final car leaves the view.
+    return visible||shadows.count>0;
+  }
+  function draw(frustum){
+    for(const batch of batches)for(const mesh of batch)mesh.count=0;
+    shadows.count=spokes.count=0;
+    for(const car of entries){
+      const {position:p,dir:v}=car;
+      bounds.center.copy(p);
+      if(!frustum.intersectsSphere(bounds))continue;
       matrix.makeRotationZ(-Math.atan2(v.x,v.y)).setPosition(p);
-      for(const mesh of batches[car.group])mesh.setMatrixAt(car.index,matrix);
-      shadows.setMatrixAt(i,local.copy(matrix).scale(footprint));
+      for(const mesh of batches[car.group]){
+        if(mesh.instanceColor)mesh.setColorAt(mesh.count,car.color);
+        mesh.setMatrixAt(mesh.count++,matrix);
+      }
+      shadows.setMatrixAt(shadows.count++,local.copy(matrix).scale(footprint));
       for(let w=0;w<4;w++)for(let j=0;j<3;j++){
         local.makeRotationX(j*Math.PI/3-car.d/.337);
         local.setPosition(w%2?1.037:-1.037,w<2?1.321:-1.365,.337);
-        spokes.setMatrixAt(i*12+w*3+j,local.premultiply(matrix));
+        spokes.setMatrixAt(spokes.count++,local.premultiply(matrix));
       }
     }
     spokes.instanceMatrix.needsUpdate=shadows.instanceMatrix.needsUpdate=true;
-    for(const batch of batches)for(const mesh of batch)mesh.instanceMatrix.needsUpdate=true;
+    for(const batch of batches)for(const mesh of batch){
+      mesh.instanceMatrix.needsUpdate=true;
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    }
   }
-  update(0);
+  update(0,null,0,new T.Frustum());
   function startPoint(){
     for(let y=109;y>=60;y-=6){
       if(!blocked(-299,y,4))return new T.Vector3(-299,y,.321);
     }
     return new T.Vector3(-308,107,.324);
   }
-  return {blocked,update,startPoint};
+  return {blocked,update,draw,startPoint};
 }

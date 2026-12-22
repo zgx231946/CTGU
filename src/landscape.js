@@ -35,6 +35,8 @@ function ripples(){
 function batch(scene,shape,material,limit,breakable=false){
   const mesh=new T.InstancedMesh(shape,material,limit);
   mesh.count=0;
+  // The reflected camera only needs the main tree crowns and shoreline.
+  mesh.layers.set(1);
   mesh.receiveShadow=true;
   if(breakable)scene.userData.damage.register(mesh);
   scene.add(mesh);
@@ -58,11 +60,16 @@ function batch(scene,shape,material,limit,breakable=false){
 
 // Follow the actual two edges of the exported creek strip, including its bends.
 function banks(scene,points){
-  const rock=batch(scene,new T.DodecahedronGeometry(1),new T.MeshLambertMaterial({flatShading:true}),5000);
-  const reed=batch(scene,new T.ConeGeometry(1,1,4).rotateX(Math.PI/2),new T.MeshLambertMaterial(),12000);
-  const pad=batch(scene,new T.CircleGeometry(1,10,.25,5.7),new T.MeshLambertMaterial({side:T.DoubleSide}),2000);
+  const stone=new T.DodecahedronGeometry(1),blade=new T.ConeGeometry(1,1,4).rotateX(Math.PI/2);
+  const leaf=new T.CircleGeometry(1,10,.25,5.7);
+  const stoneMat=new T.MeshLambertMaterial({flatShading:true}),bladeMat=new T.MeshLambertMaterial();
+  const leafMat=new T.MeshLambertMaterial({side:T.DoubleSide});
+  const sections=[];
   const random=randomAt(39,26),color=new T.Color();
   for(let k=0;k<points.length;k+=12){
+    const rock=batch(scene,stone,stoneMat,500);
+    const reed=batch(scene,blade,bladeMat,1600);
+    const pad=batch(scene,leaf,leafMat,350);
     for(const [a,b] of [[0,3],[9,6]]){
       const x=points[k+a],y=points[k+a+1],dx=points[k+b]-x,dy=points[k+b+1]-y;
       const length=Math.hypot(dx,dy),sign=a===0?1:-1;
@@ -87,15 +94,21 @@ function banks(scene,points){
         }
       }
     }
+    const bounds=new T.Box3().setFromArray(points.subarray(k,k+12)).expandByScalar(3);
+    const meshes=[rock,reed,pad].filter(group=>group.mesh.count>0).map(group=>{
+      group.finish();
+      return group.mesh;
+    });
+    sections.push({bounds,meshes});
   }
-  for(const group of [rock,reed,pad])group.finish();
+  return sections;
 }
 
 export function creek(scene,base){
   const geom=base.geometry.clone();
   const points=geom.attributes.position.array;
   const elevation=points[2];
-  banks(scene,points);
+  const sections=banks(scene,points);
   geom.translate(0,0,-elevation);
   const water=new Water(geom,{
     textureWidth:512,textureHeight:384,waterNormals:ripples(),distortionScale:1.45,
@@ -115,27 +128,33 @@ export function creek(scene,base){
       outgoingLight+=vec3(.75,.91,1.)*smoothstep(.19,.33,noise.y)*.12;`);
   water.receiveShadow=true;
   scene.add(water);
-  // Reuse the mirror texture between camera changes while the normal map flows.
+  // Water projects the last mirror image in world space. Let ripples animate
+  // every frame but avoid rendering the whole campus twice for tiny motions.
   const reflect=water.onBeforeRender;
-  const last=new T.Matrix4();
+  const last=new T.Vector3(),orientation=new T.Quaternion();
   let stamp=-Infinity;
   water.onBeforeRender=(renderer,scene,camera)=>{
     const now=performance.now();
-    if(last.equals(camera.matrixWorld)&&now-stamp<350)return;
+    const moved=last.distanceToSquared(camera.position);
+    const turn=1-Math.abs(orientation.dot(camera.quaternion));
+    if(now-stamp<350&&moved<.0001&&turn<1e-8)return;
+    if(now-stamp<66&&moved<4&&turn<.001)return;
     reflect(renderer,scene,camera);
-    last.copy(camera.matrixWorld);
+    last.copy(camera.position);
+    orientation.copy(camera.quaternion);
     stamp=now;
   };
-  return (camera,time)=>{
-    const {x,y,z}=camera.position;
+  return (camera,time,frustum)=>{
     let near=false;
-    if(z<130)for(let i=0;i<points.length;i+=12){
-      const x0=points[i],y0=points[i+1],dx=points[i+3]-x0,dy=points[i+4]-y0;
-      const t=T.MathUtils.clamp(((x-x0)*dx+(y-y0)*dy)/(dx*dx+dy*dy),0,1);
-      if(Math.hypot(x-x0-t*dx,y-y0-t*dy)<106){near=true;break}
+    for(const {bounds,meshes} of sections){
+      const visible=frustum.intersectsBox(bounds);
+      const distance=visible?bounds.distanceToPoint(camera.position):Infinity;
+      for(const mesh of meshes)mesh.visible=distance<165;
+      if(distance<105)near=true;
     }
     water.visible=near;
     base.visible=!near;
+    if(!near)stamp=-Infinity;
     water.material.uniforms.time.value=time;
     return near;
   };
@@ -196,7 +215,10 @@ export function woodland(scene,items){
   cluster.computeVertexNormals();
   const foliage=batch(scene,cluster,new T.MeshLambertMaterial({
     map:leafTexture(),side:T.DoubleSide,alphaTest:.41
-  }),15000,true);
+  }),9600,true);
+  // Draw opaque canopy cores first so hidden layers of leaves fail the depth test.
+  foliage.mesh.renderOrder=2;
+  foliage.mesh.receiveShadow=false;
   const branch=batch(scene,new T.CylinderGeometry(.43,1,1,6).rotateX(Math.PI/2),
     new T.MeshLambertMaterial(),2800,true);
   const bark=new T.Color(0x725039),shade=new T.Color();
@@ -208,11 +230,11 @@ export function woodland(scene,items){
     const nearby=[];
     for(const crown of all){
       const d=position.distanceToSquared(crown);
-      if(d<100**2)nearby.push({crown,d});
+      if(d<80**2)nearby.push({crown,d});
     }
     nearby.sort((a,b)=>a.d-b.d);
     for(const {crown,d:distance} of nearby){
-      if(foliage.mesh.count>=15000)break;
+      if(foliage.mesh.count>=foliage.mesh.instanceMatrix.count)break;
       const {x,y,z,r,h,color}=crown;
       const random=randomAt(x,y);
       for(let i=0;i<4;i++){
@@ -221,7 +243,7 @@ export function woodland(scene,items){
         branch.put(bark,x+.34*r*Math.cos(a),y+.34*r*Math.sin(a),z-h*.85,
           .055*r,.055*r,length,0,Math.atan2(r*.73,h*.95),a);
       }
-      const n=distance<48**2?50:19;
+      const n=distance<36**2?50:distance<54**2?22:10;
       for(let i=0;i<n;i++){
         const a=i*2.4+random()*.55,t=2*(i+.5)/n-1;
         const spread=r*Math.sqrt(1-t*t)*(.9+random()*.16);

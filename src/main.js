@@ -58,6 +58,8 @@ const rooms=[
 ];
 const view=$('view');
 const camera=new T.PerspectiveCamera(36,1,.8,6000);
+camera.layers.enable(1);
+const frustum=new T.Frustum(),projection=new T.Matrix4();
 camera.up.set(0,0,1);
 const controls=new OrbitControls(camera,view);
 controls.screenSpacePanning=false;
@@ -447,6 +449,11 @@ function interaction(){
     }
   }
   if($('district').textContent!==district)$('district').textContent=district;
+  if(ride){
+    action=null;
+    $('interact').hidden=true;
+    return;
+  }
   if(place){
     label='了解'+place.name;
     run=()=>{
@@ -477,9 +484,8 @@ function follow(){
     camera.lookAt(camera.position.clone().sub(back));
     drawRadar($('radar'),campus.userData.map,places,player,yaw,heading);
     interaction();
-    action=null;
-    $('interact').hidden=true;
-    $('speed').textContent=Math.round(Math.abs(speed)*3.6)+' km/h'+(spec.air?' · '+Math.round(player.z)+' m':'');
+    const readout=Math.round(Math.abs(speed)*3.6)+' km/h'+(spec.air?' · '+Math.round(player.z)+' m':'');
+    if($('speed').textContent!==readout)$('speed').textContent=readout;
     return;
   }
   const model=models[selected],root=model.root;
@@ -541,7 +547,10 @@ function render(){
   if(!indoors){
     const center=walking?player:controls.target;
     campus.userData.woodland(camera.position);
-    byWater=campus.userData.creek(camera,last/1000);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    campus.userData.traffic.draw(frustum);
+    byWater=campus.userData.creek(camera,last/1000,frustum);
     waterFrame=last;
     const dist=camera.position.distanceTo(center);
     const size=clamp(dist*1.05,walking?58:110,2350);
@@ -624,13 +633,34 @@ function walkFov() {
   const halfAngle=first||indoors?34.5:29;
   return T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(halfAngle))*clamp(.72/camera.aspect,1,1.45)));
 }
+// Only sample consecutive frames requested by movement. Idle redraws, the
+// opening film and a background tab say nothing about sustained GPU load.
+let pixelScale=1,previousDraw=0,sampleMs=0,samples=0;
+function adaptResolution(t){
+  const elapsed=t-previousDraw;
+  previousDraw=t;
+  if(elapsed<=0||elapsed>100||document.hidden){
+    samples=sampleMs=0;
+    return;
+  }
+  sampleMs+=elapsed;
+  samples++;
+  if(sampleMs<1500)return;
+  const average=sampleMs/samples;
+  samples=sampleMs=0;
+  const next=average>22?.8:average<14?1:pixelScale;
+  if(next!==pixelScale){
+    pixelScale=next;
+    resize();
+  }
+}
 function resize() {
   camera.aspect=innerWidth/innerHeight;
   if (walking) camera.fov=walkFov();
   camera.updateProjectionMatrix();
   // Limit the 3D buffer on high-DPI displays. DOM controls retain native resolution.
   const ratio=Math.min(devicePixelRatio,1.8,Math.sqrt(1600000/(innerWidth*innerHeight)));
-  renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
+  renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio*pixelScale);
   dirty=true;
 }
 let last=0,trafficFrame=0;
@@ -665,12 +695,11 @@ function frame(t) {
       }
     }
   }
-  if(!indoors&&!paused&&t-trafficFrame>40&&campus.userData.traffic){
-    const center=walking?player:controls.target;
-    if(!walking||Math.abs(center.x+300)<245&&Math.abs(center.y)<550){
-      campus.userData.traffic.update(Math.min(.1,(t-trafficFrame)/1000),walking?player:null,ride?2.25:.43);
-      dirty=true;
-    }
+  if(dirty&&!paused)adaptResolution(t);
+  else previousDraw=0;
+  if(!indoors&&!paused&&(dirty||t-trafficFrame>=(walking?16:33))){
+    const elapsed=Math.min(.1,(t-trafficFrame)/1000);
+    if(campus.userData.traffic.update(elapsed,walking?player:null,ride?2.25:.43,frustum))dirty=true;
     trafficFrame=t;
   }
   if(byWater&&!indoors&&t-waterFrame>50&&!paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches)dirty=true;

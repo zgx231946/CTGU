@@ -6,6 +6,7 @@ export function damage(){
   const count={value:0};
   const targets=[];
   const ray=new T.Raycaster();
+  ray.layers.enable(1);
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
   function cutShader(shader){
     shader.uniforms.holes={value:cuts};
