@@ -310,7 +310,7 @@ function board(next){
   const {air,boat}=ride.spec;
   if(air)player.set(-304,-160,98);
   else if(boat)player.set(-266,154,.132);
-  else player.set(-308.45,107,.321);
+  else player.copy(campus.userData.traffic.startPoint());
   heading=yaw=air?0:boat?.13:.034;
   pitch=air?-.42:-.26;
   first=false;
@@ -355,7 +355,8 @@ function drive(dt,throttle,steer){
     for(let i=0;i<count;i++){
       const reach=step+Math.sign(step)*(boat?2.65:1.85);
       const cx=player.x+x*reach,cy=player.y+y*reach;
-      let blocked=false;
+      let blocked=!boat&&campus.userData.traffic.blocked(cx,cy,1.08);
+      if(blocked){speed=0;break}
       for(const side of [-1,0,1]){
         probe.set(cx+y*side,cy-x*side,boat?2.5:player.z+1);
         if(boat)blocked=!terrain.trace(probe,down,3).water;
@@ -406,8 +407,9 @@ function move(dt) {
       if(free(p.x+dx,p.y))p.x+=dx;
       if(free(p.x,p.y+dy))p.y+=dy;
     } else {
-      if(dx)campus.userData.terrain.step(p,dx,0);
-      if(dy)campus.userData.terrain.step(p,0,dy);
+      const {terrain,traffic}=campus.userData;
+      if(dx&&!traffic.blocked(p.x+dx,p.y,.35))terrain.step(p,dx,0);
+      if(dy&&!traffic.blocked(p.x,p.y+dy,.35))terrain.step(p,0,dy);
     }
   }
   const turn=Math.atan2(dx,dy)-heading;
@@ -628,7 +630,7 @@ function resize() {
   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
   dirty=true;
 }
-let last=0;
+let last=0,trafficFrame=0;
 function frame(t) {
   const dt=clamp((t-last)/1000,0,.065);
   last=t;
@@ -649,7 +651,8 @@ function frame(t) {
     if(u===1)flying=null;
     dirty=true;
   }
-  if(walking&&!document.querySelector('dialog[open]')){
+  const paused=!!document.querySelector('dialog[open]');
+  if(walking&&!paused){
     move(dt);
     if(!indoors&&weapon&&effects.tick(dt,keys.has('Space'),camera,weapon)){
       dirty=true;
@@ -659,7 +662,15 @@ function frame(t) {
       }
     }
   }
-  if(byWater&&!indoors&&t-waterFrame>50&&!document.querySelector('dialog[open]')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)dirty=true;
+  if(!indoors&&!paused&&t-trafficFrame>40&&campus.userData.traffic){
+    const center=walking?player:controls.target;
+    if(!walking||Math.abs(center.x+300)<245&&Math.abs(center.y)<550){
+      campus.userData.traffic.update(Math.min(.1,(t-trafficFrame)/1000),walking?player:null,ride?2.25:.43);
+      dirty=true;
+    }
+    trafficFrame=t;
+  }
+  if(byWater&&!indoors&&t-waterFrame>50&&!paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches)dirty=true;
   if(dirty)render();
   requestAnimationFrame(frame);
 }

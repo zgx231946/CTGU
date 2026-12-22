@@ -2,6 +2,7 @@ import * as T from 'three';
 import { terrain } from './terrain.js';
 import { damage } from './damage.js';
 import { creek, leaves, woodland } from './landscape.js';
+import { extractTraffic, traffic } from './traffic.js';
 import { campusMap } from './radar.js';
 
 const palette = window.campus.colors;
@@ -190,7 +191,11 @@ export async function loadScene(inside) {
     groups.get(type).push({name,coords,indices});
   }
 
-  if(!inside)scene.userData.map=campusMap([...groups.values()].flat());
+  if(!inside){
+    const items=[...groups.values()].flat();
+    scene.userData.traffic=traffic(scene,extractTraffic(items));
+    scene.userData.map=campusMap(items);
+  }
   const contact=contactMap(inside,trees);
   for (const [type,items] of groups) {
     const vertices=items.reduce((k,a)=>k+a.coords.length/3,0);
