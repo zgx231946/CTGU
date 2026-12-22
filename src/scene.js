@@ -1,0 +1,288 @@
+import * as T from 'three';
+import { terrain } from './terrain.js';
+import { campusMap } from './radar.js';
+
+const palette = window.campus.colors;
+for (const [name, hex] of Object.entries({
+  '草甸':0xb1ce86, '草皮':0x7fc175, '条草':0x6cb167, '香樟':0x559258,
+  '松青':0x398766, '柳叶':0x9dc956, '深绿':0x28785b, '嫩绿':0x8dc34e,
+  '坡地':0x82ba6b, '山林':0x72a965, '银杏':0xf3bd52, '樱花':0xffb6c9,
+  '溪流':0x41b9c7, '湖岸':0x83dbd5, '湖蓝':0x478295, '玻璃':0x275269,
+  '天光':0x81bbca, '石板':0xd9d5cb, '金属':0x476272, '瓷白':0xfffcf1
+})) palette[name] = new T.Color(hex).toArray();
+
+function texture(size, paint) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  paint(c.getContext('2d'));
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function shadowSpot(ctx, x, y, w, h, opacity) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(w, h);
+  const g = ctx.createRadialGradient(0,0,0,0,0,1);
+  g.addColorStop(0, `rgba(35,48,44,${opacity})`);
+  g.addColorStop(1, 'rgba(35,48,44,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(-1,-1,2,2);
+  ctx.restore();
+}
+
+// A soft footprint under trees and furniture complements the directional shadow map.
+function contactMap(inside, trees) {
+  return texture(2048, ctx => {
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0,0,2048,2048);
+    if (!inside) {
+      ctx.translate(800,948);
+      for (const [x,y,r] of trees) shadowSpot(ctx,x,-y,r,r,.42);
+      return;
+    }
+    ctx.scale(2048/26,2048/30);
+    ctx.translate(13,15);
+    ctx.fillStyle = '#e4e5e7';
+    ctx.fillRect(-13,-15,26,30);
+    for (let i=-14;i<15;i++) {
+      ctx.fillStyle = '#fffdf6';
+      ctx.beginPath();
+      ctx.moveTo(-13,i);
+      ctx.lineTo(-7,i+2);
+      ctx.lineTo(-7,i+2.92);
+      ctx.lineTo(-13,i+.92);
+      ctx.fill();
+    }
+    for (const [x,y,w,d] of window.campus.obstacles) {
+      shadowSpot(ctx,x,-y,w*.9+.4,d*.8+.55,.42);
+      ctx.fillStyle = '#49362a33';
+      ctx.fillRect(x-w*.48,-y-d*.46,w*.96,d*.92);
+    }
+  });
+}
+
+function windowView() {
+  return texture(1024,ctx => {
+    const sky=ctx.createLinearGradient(0,0,0,1024);
+    sky.addColorStop(0,'#a4d7f3');
+    sky.addColorStop(.69,'#fffdf0');
+    sky.addColorStop(1,'#c4ddac');
+    ctx.fillStyle=sky;
+    ctx.fillRect(0,0,1024,1024);
+    for(let i=0;i<130;i++) {
+      ctx.fillStyle=['#95bc9666','#619e9066','#b4d87966','#f3da7c66'][i%4];
+      ctx.beginPath();
+      ctx.arc(i*71%1024,930+180*Math.cos(i*.8),60+38*Math.sin(i),0,Math.PI*2);
+      ctx.fill();
+    }
+  });
+}
+
+function sign(scene, text, x, y, z, width, facing=0) {
+  const map=texture(512,ctx=>{
+    ctx.fillStyle='#fffef1';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.font='600 50px Microsoft YaHei';
+    ctx.scale(1,4.9);
+    ctx.fillText(text,256,52,485);
+  });
+  const obj=new T.Mesh(new T.PlaneGeometry(width,width/4.9),
+    new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
+  obj.rotation.order='ZXY';
+  obj.rotation.set(Math.PI/2,0,facing);
+  obj.position.set(x,y,z);
+  scene.add(obj);
+}
+
+function indoorSigns(scene) {
+  sign(scene,'2F   |   开 放 阅 览 区',0,-11.39,3.11,3.1);
+  sign(scene,'2F   |   开 放 阅 览 区',0,-11.21,3.11,3.1,Math.PI);
+  sign(scene,'三 峡 大 学   ·   图 书 馆',0,-14.77,2.16,4.9,Math.PI);
+  for (let i=0;i<5;i++) {
+    const y=-6.5+i*4;
+    sign(scene,'0'+(i+1)+'  /  BOOKS',3.217,y,1.68,.49,-Math.PI/2);
+  }
+  for (const [x, name] of [[-4.7,'←  自习阅览区'],[4.7,'开架书区  →']]) {
+    const mesh=new T.Mesh(new T.BoxGeometry(2.2,.07,.51),new T.MeshBasicMaterial({color:0x166859}));
+    mesh.position.set(x,-7.98,2.99);
+    scene.add(mesh);
+    sign(scene,name,x,-8.02,2.99,2);
+  }
+}
+
+async function unzip(encoded) {
+  const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Int32Array(await new Response(stream).arrayBuffer());
+}
+
+// The exterior is exported by material. Split the campus-wide solid mesh
+// into tiles so both the camera and the shadow pass can cull distant blocks.
+// Only the indices are partitioned. Vertex buffers stay shared across tiles.
+function addTiles(scene,geometry,material) {
+  const tiles=new Map(), p=geometry.attributes.position.array;
+  const indices=geometry.index.array, point=new T.Vector3();
+  for(let i=0;i<indices.length;i+=3) {
+    const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+    const x=Math.floor((p[a]+p[b]+p[c])/(3*96));
+    const y=Math.floor((p[a+1]+p[b+1]+p[c+1])/(3*96));
+    const id=x+1024*y;
+    let tile=tiles.get(id);
+    if(!tile){
+      tile={bounds:new T.Box3(),indices:[]};
+      tiles.set(id,tile);
+    }
+    tile.indices.push(indices[i],indices[i+1],indices[i+2]);
+    tile.bounds.expandByPoint(point.fromArray(p,a));
+    tile.bounds.expandByPoint(point.fromArray(p,b));
+    tile.bounds.expandByPoint(point.fromArray(p,c));
+  }
+  for(const {bounds,indices} of tiles.values()){
+    const part=new T.BufferGeometry();
+    for(const [name,attr] of Object.entries(geometry.attributes))part.setAttribute(name,attr);
+    part.setIndex(new T.BufferAttribute(new Uint32Array(indices),1));
+    part.boundingBox=bounds;
+    part.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
+    const mesh=new T.Mesh(part,material);
+    mesh.castShadow=mesh.receiveShadow=true;
+    scene.add(mesh);
+  }
+}
+
+export async function loadScene(inside) {
+  const scene = new T.Scene();
+  if (!inside) scene.userData.terrain=terrain();
+  const {parts,data} = inside ? window.campus.inside : window.campus.outside;
+  const stream = await unzip(data);
+  const groups = new Map(), trees = [];
+  let pos=0;
+  for (const [name,n,m] of parts) {
+    const coords=stream.subarray(pos,pos+3*n);
+    pos+=3*n;
+    const indices=stream.subarray(pos,pos+m);
+    pos+=m;
+    for (let i=3;i<coords.length;i++) coords[i]+=coords[i-3];
+    for (let i=1;i<m;i++) indices[i]+=indices[i-1];
+    if (name==='树干') {
+      for (let i=0;i+35<coords.length;i+=36) {
+        trees.push([coords[i]/1000,coords[i+1]/1000,Math.max(2.3,(coords[i+20]-coords[i+2])*.00092)]);
+      }
+    }
+    let type='solid';
+    if (inside && ['地砖','板缝','浅铝'].includes(name) && coords[2]<=0) type='floor';
+    if (!inside && ['草甸','石板','溪流','草皮','条草','支路','柏油','坡地'].includes(name) && coords[2]<1000) type='ground';
+    if (['窗景','灯管','隔断'].includes(name)) type=name;
+    if (!inside && name==='校红') type='text'+pos;
+    if (!groups.has(type)) groups.set(type,[]);
+    groups.get(type).push({name,coords,indices});
+  }
+
+  if(!inside)scene.userData.map=campusMap([...groups.values()].flat());
+  const contact=contactMap(inside,trees);
+  for (const [type,items] of groups) {
+    const vertices=items.reduce((k,a)=>k+a.coords.length/3,0);
+    const xyz=new Float32Array(vertices*3), colors=new Float32Array(vertices*3);
+    const idx=new Uint32Array(items.reduce((k,a)=>k+a.indices.length,0));
+    const ground=type==='ground'||type==='floor';
+    const uv=ground||type==='窗景'? new Float32Array(vertices*2):null;
+    let i=0,j=0;
+    for (const {name,coords,indices} of items) {
+      const base=i;
+      const [r,g,b]=palette[name];
+      for (const k of indices) idx[j++]=k+i;
+      const glass=['湖蓝','玻璃','天光'].includes(name);
+      for (let k=0;k<coords.length;k+=3,i++) {
+        const x=xyz[i*3]=coords[k]/1000;
+        const y=xyz[i*3+1]=coords[k+1]/1000;
+        const z=xyz[i*3+2]=coords[k+2]/1000;
+        let f=1;
+        if (type==='solid') {
+          f=inside ? .69+.31*Math.min(1,z*1.35) : .75+.25*Math.min(1,z*.12);
+          if (glass) f*=.84+.34*Math.sin((x+y)*.14+z*.32)+z*.014;
+        }
+        colors[i*3]=r*f;
+        colors[i*3+1]=g*f;
+        colors[i*3+2]=b*f;
+        if (uv) {
+          uv[i*2]=inside?x/26+.5:(800+x)/2048;
+          uv[i*2+1]=inside?y/30+.5:(1100+y)/2048;
+          if (type==='窗景') {
+            uv[i*2]=(x+y)/8;
+            uv[i*2+1]=(z-.77)/2.82;
+          }
+        }
+      }
+      if (!inside) scene.userData.terrain.add(name,xyz,indices,base);
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.BufferAttribute(xyz,3));
+    geometry.setAttribute('color',new T.BufferAttribute(colors,3));
+    geometry.setIndex(new T.BufferAttribute(idx,1));
+    // Flat faces use derivatives for lighting. Shadow projection still needs a
+    // nonzero normal attribute for the world-space bias in Three's vertex shader.
+    if (!inside) geometry.computeVertexNormals();
+    if (uv) geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
+    let mat=new T.MeshPhongMaterial({side:T.DoubleSide,flatShading:true,vertexColors:true,
+      specular:0x090b0c,map:ground?contact:null});
+    if (type==='隔断') mat=new T.MeshBasicMaterial({color:0x80c2bf,transparent:true,opacity:.14,depthWrite:false});
+    if (type==='灯管') mat=new T.MeshBasicMaterial({color:0xfffef7});
+    if (type==='窗景') {
+      const map=windowView();
+      map.wrapS=T.RepeatWrapping;
+      mat=new T.MeshBasicMaterial({map,side:T.DoubleSide});
+    }
+    if(!inside&&type==='solid'){
+      addTiles(scene,geometry,mat);
+      continue;
+    }
+    const mesh=new T.Mesh(geometry,mat);
+    mesh.receiveShadow=true;
+    mesh.castShadow=!ground && type==='solid';
+    scene.add(mesh);
+  }
+  if (inside) {
+    indoorSigns(scene);
+    scene.add(new T.AmbientLight(0xfff9f0,1.52));
+    const sun=new T.DirectionalLight(0xfff7df,1.86);
+    sun.position.set(-10,6,8);
+    const fill=new T.HemisphereLight(0xeefaff,0xffc689,1);
+    fill.position.set(0,0,1);
+    scene.add(sun,fill);
+    scene.fog=new T.FogExp2(0xfffdf2,.012);
+  } else {
+    scene.background=new T.Color(0xdceae6);
+    scene.fog=new T.Fog(0xe1eeec,300,930);
+    const sky=new T.Mesh(new T.SphereGeometry(390,48,48),new T.ShaderMaterial({
+      side:T.BackSide,depthWrite:false,
+      vertexShader:`varying float altitude;
+        void main(){
+          altitude=normalize(position).z;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`varying float altitude;
+        void main(){
+          vec3 sky=mix(vec3(1.,.86,.64),vec3(.32,.65,1.),smoothstep(-.07,.28,altitude));
+          gl_FragColor=vec4(mix(sky,vec3(.035,.24,.65),smoothstep(.22,.95,altitude)),1.);
+          #include <colorspace_fragment>
+        }`
+    }));
+    sky.renderOrder=1;
+    scene.add(sky);
+    scene.userData.sky=sky;
+    const sun=new T.DirectionalLight(0xffebce,2.85);
+    sun.castShadow=true;
+    sun.shadow.mapSize.set(2048,2048);
+    sun.shadow.bias=-.00011;
+    sun.shadow.normalBias=.045;
+    sun.shadow.camera.far=4000;
+    const fill=new T.HemisphereLight(0xe2f0ff,0xffc098,1.65);
+    fill.position.set(0,0,1);
+    scene.add(sun,sun.target,fill);
+    scene.userData.sun=sun;
+  }
+  return scene;
+}
