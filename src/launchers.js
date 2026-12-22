@@ -30,7 +30,7 @@ export function launchers(scene){
     }else{
       gun.position.copy(player);
       gun.position.z+=ride?ride.spec.eye+.63:.69;
-      gun.translateX(ride?0:.54);
+      gun.translateX(.54);
       gun.translateZ(ride?-.26:-.35);
     }
   }

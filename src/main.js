@@ -468,9 +468,12 @@ function follow(){
     const back=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),-Math.cos(yaw)*Math.cos(pitch),-Math.sin(pitch));
     camera.position.copy(player);
     camera.position.z+=spec.eye;
+    // Keep the reticle above the roof or tail when aiming in chase view.
+    if(weapon&&!first)camera.position.z+=spec.air?2.4:1.38;
     const arm=spec.air?spec.arm:campus.userData.terrain.trace(camera.position,back,spec.arm+.2).distance-.2;
     root.visible=!first&&arm>3.1;
     if(root.visible)camera.position.addScaledVector(back,arm);
+    else camera.position.z=player.z+spec.eye;
     camera.lookAt(camera.position.clone().sub(back));
     drawRadar($('radar'),campus.userData.map,places,player,yaw,heading);
     interaction();
