@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { terrain } from './terrain.js';
+import { damage } from './damage.js';
 import { campusMap } from './radar.js';
 
 const palette = window.campus.colors;
@@ -149,13 +150,17 @@ function addTiles(scene,geometry,material) {
     part.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
     const mesh=new T.Mesh(part,material);
     mesh.castShadow=mesh.receiveShadow=true;
+    scene.userData.damage.register(mesh);
     scene.add(mesh);
   }
 }
 
 export async function loadScene(inside) {
   const scene = new T.Scene();
-  if (!inside) scene.userData.terrain=terrain();
+  if (!inside){
+    scene.userData.damage=damage();
+    scene.userData.terrain=terrain(scene.userData.damage);
+  }
   const {parts,data} = inside ? window.campus.inside : window.campus.outside;
   const stream = await unzip(data);
   const groups = new Map(), trees = [];
@@ -216,7 +221,7 @@ export async function loadScene(inside) {
           }
         }
       }
-      if (!inside) scene.userData.terrain.add(name,xyz,indices,base);
+      if (!inside) scene.userData.terrain.add(name,xyz,indices,base,!ground);
     }
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.BufferAttribute(xyz,3));
@@ -242,6 +247,7 @@ export async function loadScene(inside) {
     const mesh=new T.Mesh(geometry,mat);
     mesh.receiveShadow=true;
     mesh.castShadow=!ground && type==='solid';
+    if(!inside&&!ground)scene.userData.damage.register(mesh);
     scene.add(mesh);
   }
   if (inside) {

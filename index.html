@@ -51,9 +51,15 @@
   </div>
   <div id="player" class="panel">
     <button id="openMap" title="打开校园地图" aria-label="打开校园地图"><canvas id="radar" width="448" height="256"></canvas></button>
+    <button id="garage"><i data-icon="car"></i><span>载具与武器</span><kbd>G</kbd></button>
     <button id="choose" title="选择角色"><img id="portrait" alt=""><span><small>切换角色</small><b id="nickname"></b></span><i data-icon="up"></i></button>
     <button id="pov" title="切换视角 (V)"><i data-icon="eye"></i><span></span><kbd>V</kbd></button>
   </div>
+  <div id="drive"><span id="speed"></span><button id="exitRide">下车</button></div>
+  <div id="altitude"><button data-key="KeyR">升</button><button data-key="KeyF">降</button></div>
+  <div id="aim"></div>
+  <button id="restore" hidden>复原校园</button>
+  <button id="fire"><i data-icon="burst"></i><span></span><kbd>空格</kbd></button>
   <div id="location"><span id="district"></span><small>三峡大学 &nbsp; / &nbsp; CTGU</small></div>
   <button id="interact"><kbd>E</kbd><span></span><i data-icon="arrow"></i></button>
   <div id="walk" class="panel">
@@ -73,12 +79,22 @@
     <button class="dismiss" aria-label="关闭地点介绍"><i data-icon="close"></i></button>
     <h2></h2><p></p>
   </dialog>
+  <dialog id="equipment" aria-labelledby="equipTitle">
+    <button class="dismiss" aria-label="关闭载具与武器"><i data-icon="close"></i></button>
+    <h2 id="equipTitle">载具与武器</h2>
+    <div id="fleet"></div>
+    <h3>趣味武器</h3>
+    <div id="weapons"><button>收起</button><button>泡泡枪</button><button>星光炮</button></div>
+    <p id="hint"></p>
+    <button id="apply">确认装备</button>
+  </dialog>
   <dialog id="guide">
     <button id="close" aria-label="关闭"><i data-icon="close"></i></button>
     <h2>漫游指南</h2>
     <h3>户外与图书馆</h3>
     <p>拖动环顾，用 WASD、方向键或触屏方向键移动。按住 Shift 快跑。点击左下角头像换角色，按 V 或点击视角按钮切换第一、第三人称。</p>
     <h3>探索地点</h3>
+    <p>户外按 G 选择载具与趣味武器。W/S 前进或倒退，A/D 转向，飞机 R/F 升降。拖动环顾，空格或点击发射。按 X 退出载具。命中外墙和树木可打开缺口，点击“复原校园”恢复。</p>
     <p>靠近地标时按 E 或点击提示，可查看介绍、进入图书馆或返回室外。按 Esc 离开室内。点击地图标记或下方缩略图可快速换地点。</p>
     <h3>校园地图</h3>
     <p>室外小地图随镜头旋转，白色箭头指示朝向，黄点标记地标。点击小地图进入鸟瞰，拖动旋转，右键拖动平移，滚轮缩放。触屏可双指平移或捏合。点击右上角播放按钮可重看巡游。</p>

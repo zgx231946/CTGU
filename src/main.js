@@ -2,11 +2,15 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadScene } from './scene.js';
 import { drawRadar } from './radar.js';
+import { fleet, vehicle } from './rides.js';
+import { launchers } from './launchers.js';
 
 import { character, names, portraits } from './characters.js';
 
 const $ = id => document.getElementById(id);
 const icons={
+  car:'M3 16V9l3-5h12l3 5v7H3ZM3 10h18M6 13h2m8 0h2M5 16v3h2v-3m10 0v3h2v-3',
+  burst:'M12 2v4m0 12v4M2 12h4m12 0h4M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM12 11v2',
   play:'M6 4l13 8-13 8z',skip:'M4 5l11 7-11 7zM19 5v14',
   walk:'M14 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM5 13l2-4 5-2 4 5 4 1M12 7l-2 7-5 7m5-7 5 2 2 6',
   eye:'M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -69,6 +73,8 @@ const player=new T.Vector3(), models=names.map((_,i)=>character(i));
 const sunlight=new T.Vector3(-680,990,1510);
 let selected=0, first=false, heading=0, phase=0, intro=null, action=null;
 let outdoors=null, sprint=0;
+const vehicles=fleet.map(vehicle);
+let ride=null, speed=0, returnPoint=null, weapon=0, effects, pendingRide, pendingWeapon;
 const chasePitch=-.19;
 const vec=a=>new T.Vector3(...a);
 const current=()=>indoors?rooms[stop]:places[index];
@@ -109,10 +115,17 @@ function layoutMarkers(distance) {
 function resetInput(){
   keys.clear();
   drag=null;
-  for(const b of $('walk').children)b.classList.remove('down');
+  for(const b of document.querySelectorAll('[data-key]'))b.classList.remove('down');
+  speed=0;
 }
 
 function display() {
+  document.body.classList.toggle('riding',!!ride);
+  document.body.classList.toggle('airborne',!!ride?.spec.air);
+  document.body.classList.toggle('armed',walking&&!indoors&&!!weapon);
+  $('garage').querySelector('span').textContent=ride?.spec.name||'载具与武器';
+  $('fire').querySelector('span').textContent=$('weapons').children[weapon].textContent;
+  $('exitRide').textContent=ride?.spec.air?'结束飞行':ride?.spec.boat?'上岸':'下车';
   document.body.classList.toggle('inside',indoors);
   document.body.classList.toggle('walking',walking);
   $('exterior').classList.toggle('selected',!walking);
@@ -146,13 +159,15 @@ function placeModel(){
   const {root,shadows,pose}=models[selected];
   root.removeFromParent();
   shadows.removeFromParent();
-  if(!walking)return;
+  if(!walking||ride)return;
   (indoors?room:campus).add(root);
   if(!indoors)campus.add(shadows);
   pose(0,false);
 }
 
 function visit(i,instant=false) {
+  leaveRide();
+  effects.clear();
   if(walking||!$('tour').children.length){
     if(walking&&!indoors)outdoors=snapshot();
     walking=indoors=false;
@@ -189,6 +204,8 @@ function snapshot(){
 }
 
 function walk(inside,i,state=null){
+  leaveRide();
+  effects.clear();
   if(walking&&!indoors&&inside)outdoors=snapshot();
   resetInput();
   flying=null;
@@ -226,9 +243,143 @@ function togglePOV(){
   display();
 }
 
+function setupGarage(){
+  $('restore').onclick=()=>{
+    effects.clear();
+    campus.userData.damage.reset();
+    $('restore').hidden=true;
+    shadowCenter=null;
+    walk(false,index);
+  };
+  const images=portraits(renderer,vehicles,true);
+  images.unshift($('portrait').src);
+  images.forEach((src,i)=>{
+    const b=document.createElement('button');
+    b.innerHTML=`<img alt="" src="${src}"><span>${i?fleet[i-1].name:'步行'}</span>`;
+    b.onclick=()=>{pendingRide=i;highlight()};
+    $('fleet').append(b);
+  });
+  for(const [i,b] of [...$('weapons').children].entries()){
+    b.onclick=()=>{pendingWeapon=i;highlight()};
+  }
+  $('garage').onclick=openGarage;
+  $('exitRide').onclick=leaveRide;
+  $('fire').onpointerdown=e=>{
+    $('fire').setPointerCapture(e.pointerId);
+    effects.fire(camera,weapon);
+    keys.add('Space');
+  };
+  $('fire').onlostpointercapture=()=>keys.delete('Space');
+  $('apply').onclick=()=>{
+    $('equipment').close();
+    effects.clear();
+    if(!weapon&&pendingWeapon&&!pendingRide)pitch=.24;
+    weapon=pendingWeapon;
+    if(!pendingRide)leaveRide();
+    else if(ride!==vehicles[pendingRide-1])board(vehicles[pendingRide-1]);
+    display();
+  };
+}
+
+function highlight(){
+  for(const [id,value] of [['fleet',pendingRide],['weapons',pendingWeapon]]){
+    [...$(id).children].forEach((b,i)=>b.setAttribute('aria-pressed',i===value));
+  }
+  const spec=fleet[pendingRide-1];
+  $('hint').textContent=(spec?.boat?'从求索溪出发，靠近桥梁请掉头。':spec?.air?
+    '从上空起飞，按 R / F 升降。':spec?'从大学路出发，W / S 加减速，A / D 转向。':'WASD 移动，拖动环顾。')+
+    (pendingWeapon?' 空格发射，击碎外墙和树木，可复原。':'');
+}
+
+function openGarage(){
+  pendingRide=vehicles.indexOf(ride)+1;
+  pendingWeapon=weapon;
+  $('fleet').querySelector('img').src=$('portrait').src;
+  highlight();
+  showDialog('equipment');
+}
+
+function board(next){
+  resetInput();
+  if(!ride)returnPoint=snapshot();
+  ride?.root.removeFromParent();
+  ride=next;
+  placeModel();
+  campus.add(ride.root);
+  const {air,boat}=ride.spec;
+  if(air)player.set(-304,-160,98);
+  else if(boat)player.set(-266,154,.132);
+  else player.set(-308.45,107,.321);
+  heading=yaw=air?0:boat?.13:.034;
+  pitch=air?-.42:-.26;
+  first=false;
+  setLens(walkFov(),.07,air?760:400);
+  display();
+}
+
+function leaveRide(){
+  if(!ride)return;
+  resetInput();
+  const {air,boat}=ride.spec;
+  ride.root.removeFromParent();
+  ride=null;
+  if(air||boat){
+    player.copy(returnPoint.p);
+    ({yaw,heading,pitch}=returnPoint);
+  }else pitch=chasePitch;
+  first=false;
+  placeModel();
+  setLens(walkFov(),.07,400);
+  display();
+}
+
+function drive(dt,throttle,steer){
+  const {air,boat,turn,speed:max}=ride.spec;
+  if(!air&&!boat&&!throttle&&!steer&&!speed)return;
+  const terrain=campus.userData.terrain;
+  const delta=steer*turn*dt;
+  heading+=delta;
+  yaw+=delta;
+  speed=T.MathUtils.damp(speed,throttle*max*(throttle<0?.42:1),throttle?2.8:4,dt);
+  if(Math.abs(speed)<.025)speed=0;
+  const x=Math.sin(heading),y=Math.cos(heading);
+  if(air){
+    player.x=clamp(player.x+dt*speed*x,-670,780);
+    player.y=clamp(player.y+dt*speed*y,-990,830);
+    player.z=clamp(player.z+dt*24*(keys.has('KeyR')-keys.has('KeyF')),72,240);
+  }else if(speed){
+    const count=Math.ceil(Math.abs(speed*dt)/.3),step=speed*dt/count;
+    const probe=new T.Vector3(),down=new T.Vector3(0,0,-1);
+    const direction=new T.Vector3(x,y,0).multiplyScalar(Math.sign(step));
+    for(let i=0;i<count;i++){
+      const reach=step+Math.sign(step)*(boat?2.65:1.85);
+      const cx=player.x+x*reach,cy=player.y+y*reach;
+      let blocked=false;
+      for(const side of [-1,0,1]){
+        probe.set(cx+y*side,cy-x*side,boat?2.5:player.z+1);
+        if(boat)blocked=!terrain.trace(probe,down,3).water;
+        else{
+          blocked=terrain.height(probe.x,probe.y,player.z)===null;
+          probe.set(player.x+y*side,player.y-x*side,player.z+.85);
+          blocked||=terrain.trace(probe,direction,Math.abs(reach)).distance<Math.abs(reach);
+        }
+        if(blocked)break;
+      }
+      if(blocked||(!boat&&!terrain.step(player,x*step,y*step,1.85))){speed=0;break;}
+      if(boat){player.x+=x*step;player.y+=y*step;}
+    }
+  }
+  ride.animate(dt,speed,steer,last/1000);
+  dirty=true;
+}
+
 function move(dt) {
   const held=(k,arrow)=>+(keys.has('Key'+k)||keys.has('Arrow'+arrow));
   const forward=held('W','Up')-held('S','Down'),right=held('D','Right')-held('A','Left');
+  if(ride){
+    drive(dt,forward,right);
+    return;
+  }
   const model=models[selected];
   const running=!indoors&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
   const target=running&&!first&&(forward||right)?1:0;
@@ -307,6 +458,24 @@ function interaction(){
 }
 
 function follow(){
+  if(ride){
+    const {spec,root}=ride;
+    root.position.copy(player);
+    root.rotation.z=-heading;
+    const back=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),-Math.cos(yaw)*Math.cos(pitch),-Math.sin(pitch));
+    camera.position.copy(player);
+    camera.position.z+=spec.eye;
+    const arm=spec.air?spec.arm:campus.userData.terrain.trace(camera.position,back,spec.arm+.2).distance-.2;
+    root.visible=!first&&arm>3.1;
+    if(root.visible)camera.position.addScaledVector(back,arm);
+    camera.lookAt(camera.position.clone().sub(back));
+    drawRadar($('radar'),campus.userData.map,places,player,yaw,heading);
+    interaction();
+    action=null;
+    $('interact').hidden=true;
+    $('speed').textContent=Math.round(Math.abs(speed)*3.6)+' km/h'+(spec.air?' · '+Math.round(player.z)+' m':'');
+    return;
+  }
   const model=models[selected],root=model.root;
   root.position.copy(player);
   root.rotation.z=Math.PI-heading;
@@ -314,6 +483,12 @@ function follow(){
   const back=new T.Vector3(-Math.sin(yaw)*d,-Math.cos(yaw)*d,-Math.sin(pitch));
   const focus=player.clone();
   focus.z+=first ? model.eye : indoors ? .91 : 1.21;
+  if(weapon&&!indoors&&!first){
+    const side=new T.Vector3(Math.cos(yaw),-Math.sin(yaw),0);
+    const space=campus.userData.terrain.trace(focus,side,.94).distance;
+    focus.addScaledVector(side,Math.max(0,space-.14));
+    focus.z+=.19;
+  }
   let arm=indoors?2.6:3.28+sprint*.52;
   if(!first){
     if(indoors){
@@ -356,12 +531,13 @@ function follow(){
 
 function render(){
   if(walking)follow();
+  effects.place(walking&&!indoors?weapon:0,player,camera,ride,models[selected].root.visible);
   if(!indoors){
     const center=walking?player:controls.target;
     const dist=camera.position.distanceTo(center);
     const size=clamp(dist*1.05,walking?58:110,2350);
-    campus.fog.near=walking?65:dist*.94;
-    campus.fog.far=walking?380:dist*2.7+155;
+    campus.fog.near=walking?(ride?.spec.air?170:65):dist*.94;
+    campus.fog.far=walking?(ride?.spec.air?710:380):dist*2.7+155;
     campus.background.setHex(walking?0xb6ddf6:0xdceae6);
     campus.userData.sky.visible=walking;
     if(walking)campus.userData.sky.position.copy(camera.position);
@@ -469,7 +645,16 @@ function frame(t) {
     if(u===1)flying=null;
     dirty=true;
   }
-  if(walking)move(dt);
+  if(walking&&!document.querySelector('dialog[open]')){
+    move(dt);
+    if(!indoors&&weapon&&effects.tick(dt,keys.has('Space'),camera,weapon)){
+      dirty=true;
+      if(campus.userData.damage.changed){
+        renderer.shadowMap.needsUpdate=true;
+        campus.userData.damage.changed=false;
+      }
+    }
+  }
   if(dirty)render();
   requestAnimationFrame(frame);
 }
@@ -489,7 +674,7 @@ view.addEventListener('pointermove',e=>{
   dirty=true;
 });
 view.addEventListener('lostpointercapture',()=>drag=null);
-for(const btn of $('walk').children){
+for(const btn of document.querySelectorAll('[data-key]')){
   btn.onpointerdown=e=>{
     btn.setPointerCapture(e.pointerId);
     keys.add(btn.dataset.key);
@@ -511,10 +696,18 @@ window.addEventListener('keydown',e=>{
     return;
   }
   if(!walking)return;
+  if(!indoors&&e.code==='KeyG'&&!e.repeat){openGarage();return;}
+  if(ride&&['KeyX','Escape'].includes(e.code)){leaveRide();return;}
+  if(!indoors&&weapon&&e.code==='Space'){
+    e.preventDefault();
+    if(!e.repeat)effects.fire(camera,weapon);
+    keys.add('Space');
+    return;
+  }
   if(e.code==='Escape'&&indoors)resumeOutside();
   else if(e.code==='KeyV'&&!e.repeat)togglePOV();
   else if(e.code==='KeyE'&&!e.repeat)action?.();
-  else if(/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)){
+  else if(/^(Key[WASDRF]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)){
     keys.add(e.code);
     e.preventDefault();
   }
@@ -538,7 +731,7 @@ function zoom(factor){
 }
 $('plus').onclick=()=>zoom(.73);
 $('minus').onclick=()=>zoom(1/.73);
-$('reset').onclick=()=>walking?walk(indoors,indoors?stop:index):visit(index);
+$('reset').onclick=()=>ride?board(ride):walking?walk(indoors,indoors?stop:index):visit(index);
 $('go').onclick=()=>index===5?visit(0):walk(false,index);
 $('explore').onclick=()=>{
   if(indoors||index===5)resumeOutside();
@@ -551,7 +744,7 @@ $('skip').onclick=finishFilm;
 $('replay').onclick=beginFilm;
 $('pov').onclick=togglePOV;
 $('interact').onclick=()=>action?.();
-$('choose').onclick=()=>showDialog('cast');
+$('choose').onclick=()=>{leaveRide();showDialog('cast')};
 function choose(i){
   models[selected].root.removeFromParent();
   models[selected].shadows.removeFromParent();
@@ -585,6 +778,8 @@ async function start(){
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
   [campus,room]=await Promise.all([loadScene(false),loadScene(true)]);
+  effects=launchers(campus);
+  setupGarage();
   portraits(renderer,models).forEach((src,i)=>{
     const button=document.createElement('button');
     button.innerHTML=`<img alt="" src="${src}"><span>0${i+1} · ${names[i]}</span>`;

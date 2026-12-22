@@ -262,11 +262,15 @@ export function character(id) {
   return {root,pose,shadows,projectShadow,eye:pear?1.35:egg?.915:dog?.9:1.019};
 }
 
-export function portraits(renderer,models) {
+export function portraits(renderer,models,vehicles=false) {
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-.91,.91,.91,-.91,.1,12);
   camera.up.set(0,0,1);
   camera.position.set(1.4,-5,1.65);
   camera.lookAt(0,0,.73);
+  if(vehicles){
+    camera.position.set(3.6,4,2.8);
+    camera.lookAt(0,0,0);
+  }
   const sun=new T.DirectionalLight(0xfff4e6,2.65);
   sun.position.set(-4,-5,6);
   const fill=new T.HemisphereLight(0xfffcf4,0xffcca5,1.6);
@@ -274,10 +278,18 @@ export function portraits(renderer,models) {
   scene.add(sun,fill);
   scene.background=new T.Color(0x39414a);
   renderer.setSize(176,176,false);
-  return models.map(({root})=>{
+  return models.map(({root,spec})=>{
+    if(vehicles){
+      root.scale.setScalar(spec.air?.166:spec.boat?.31:spec.name==='坦克'?.292:.36);
+      root.position.z=-.34;
+    }
     scene.add(root);
     renderer.render(scene,camera);
     scene.remove(root);
+    if(vehicles){
+      root.scale.setScalar(1);
+      root.position.z=0;
+    }
     return renderer.domElement.toDataURL('image/png');
   });
 }
