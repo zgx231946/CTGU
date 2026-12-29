@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { terrain } from './terrain.js';
 import { damage } from './damage.js';
-import { creek, leaves, woodland } from './landscape.js';
+import { creek, distantTrees, leaves, woodland } from './landscape.js';
 import { extractTraffic, traffic } from './traffic.js';
 import { campusMap } from './radar.js';
+import { lite } from './quality.js';
 
 const palette = window.campus.colors;
 for (const [name, hex] of Object.entries({
@@ -20,7 +21,7 @@ function texture(size, paint) {
   paint(c.getContext('2d'));
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = lite?1:4;
   return tex;
 }
 
@@ -123,16 +124,31 @@ async function unzip(encoded) {
   return new Int32Array(await new Response(stream).arrayBuffer());
 }
 
+// Share the building buffers, omitting sub-pixel trim on the overview map.
+function distantBuildings(geometry){
+  const far=new T.BufferGeometry(),indices=[];
+  for(const [name,attr] of Object.entries(geometry.attributes))far.setAttribute(name,attr);
+  const p=geometry.attributes.position,idx=geometry.index.array;
+  const triangle=new T.Triangle();
+  for(let i=0;i<idx.length;i+=3){
+    triangle.setFromAttributeAndIndices(p,idx[i],idx[i+1],idx[i+2]);
+    if(triangle.getArea()>=.75)indices.push(idx[i],idx[i+1],idx[i+2]);
+  }
+  far.setIndex(indices);
+  return far;
+}
+
 // The exterior is exported by material. Split the campus-wide solid mesh
 // into tiles so both the camera and the shadow pass can cull distant blocks.
 // Only the indices are partitioned. Vertex buffers stay shared across tiles.
-function addTiles(scene,geometry,material) {
+function addTiles(scene,geometry,material,ground=false) {
+  const size=lite?40:96;
   const tiles=new Map(), p=geometry.attributes.position.array;
   const indices=geometry.index.array, point=new T.Vector3();
   for(let i=0;i<indices.length;i+=3) {
     const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
-    const x=Math.floor((p[a]+p[b]+p[c])/(3*96));
-    const y=Math.floor((p[a+1]+p[b+1]+p[c+1])/(3*96));
+    const x=Math.floor((p[a]+p[b]+p[c])/(3*size));
+    const y=Math.floor((p[a+1]+p[b+1]+p[c+1])/(3*size));
     const id=x+1024*y;
     let tile=tiles.get(id);
     if(!tile){
@@ -151,9 +167,9 @@ function addTiles(scene,geometry,material) {
     part.boundingBox=bounds;
     part.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
     const mesh=new T.Mesh(part,material);
-    mesh.castShadow=mesh.receiveShadow=true;
-    scene.userData.damage.register(mesh);
-    scene.add(mesh);
+    mesh.castShadow=mesh.receiveShadow=!lite;
+    if(!ground)scene.userData.damage.register(mesh);
+    (scene.userData.detail??scene).add(mesh);
   }
 }
 
@@ -162,6 +178,11 @@ export async function loadScene(inside) {
   if (!inside){
     scene.userData.damage=damage();
     scene.userData.terrain=terrain(scene.userData.damage);
+    if(lite){
+      scene.userData.detail=new T.Group();
+      scene.userData.overview=new T.Group();
+      scene.add(scene.userData.detail,scene.userData.overview);
+    }
   }
   const {parts,data} = inside ? window.campus.inside : window.campus.outside;
   const stream = await unzip(data);
@@ -252,12 +273,18 @@ export async function loadScene(inside) {
     }
     if(type==='canopy'){
       mat.flatShading=false;
-      scene.userData.woodland=woodland(scene,items);
+      if(!lite)scene.userData.woodland=woodland(scene,items);
       addTiles(scene,geometry,mat);
+      if(lite){
+        const distant=new T.MeshLambertMaterial();
+        distant.onBeforeCompile=mat.onBeforeCompile;
+        distantTrees(scene.userData.overview,items,distant);
+      }
       continue;
     }
-    if(!inside&&type==='solid'){
-      addTiles(scene,geometry,mat);
+    if(!inside&&(type==='solid'||(lite&&type==='ground'))){
+      addTiles(scene,geometry,mat,ground);
+      if(lite)scene.userData.overview.add(new T.Mesh(ground?geometry:distantBuildings(geometry),mat));
       continue;
     }
     const mesh=new T.Mesh(geometry,mat);
@@ -265,7 +292,8 @@ export async function loadScene(inside) {
     mesh.receiveShadow=true;
     mesh.castShadow=!ground && type==='solid';
     if(!inside&&!ground)scene.userData.damage.register(mesh);
-    scene.add(mesh);
+    if(lite&&type.startsWith('text'))scene.userData.detail.add(mesh);
+    else scene.add(mesh);
   }
   if (inside) {
     indoorSigns(scene);
@@ -279,7 +307,7 @@ export async function loadScene(inside) {
   } else {
     scene.background=new T.Color(0xdceae6);
     scene.fog=new T.Fog(0xe1eeec,300,930);
-    const sky=new T.Mesh(new T.SphereGeometry(390,48,48),new T.ShaderMaterial({
+    const sky=new T.Mesh(new T.SphereGeometry(390,lite?20:48,lite?14:48),new T.ShaderMaterial({
       side:T.BackSide,depthWrite:false,
       vertexShader:`varying float altitude;
         void main(){

@@ -1,8 +1,9 @@
 import * as T from 'three';
+import { lite } from './quality.js';
 import { workshop, shell, combine, ink, glass, alloy, rubber, led, tail, red, steel, gold, ball, wheel, box } from './coachwork.js';
 
-const tyre=new T.TorusGeometry(.286,.074,14,44).rotateY(Math.PI/2);
-const bead=new T.TorusGeometry(.236,.012,6,40).rotateY(Math.PI/2);
+const tyre=new T.TorusGeometry(.286,.074,lite?6:14,lite?18:44).rotateY(Math.PI/2);
+const bead=new T.TorusGeometry(.236,.012,lite?4:6,lite?18:40).rotateY(Math.PI/2);
 const tread=new T.TorusGeometry(.349,.009,5,42).rotateY(Math.PI/2);
 function roadWheel(root,part,s,y,race){
   const pivot=new T.Group(),rim=new T.Group();
@@ -11,7 +12,7 @@ function roadWheel(root,part,s,y,race){
   pivot.add(rim);
   part(rubber,0,0,0,.214,.699,.699,wheel,pivot);
   for(const x of [-.079,.079])part(rubber,x,0,0,1,1,1,tyre,pivot);
-  for(const x of [-.04,0,.04])part(0x25272c,x,0,0,1,1,1,tread,pivot);
+  if(!lite)for(const x of [-.04,0,.04])part(0x25272c,x,0,0,1,1,1,tread,pivot);
   part(ink,s*.117,0,0,.028,.504,.504,wheel,pivot);
   part(steel,s*.134,0,0,.015,.399,.399,wheel,pivot);
   part(red,s*.149,.145,.014,.022,.067,.194,box,pivot);
@@ -20,6 +21,7 @@ function roadWheel(root,part,s,y,race){
     const a=i*Math.PI/5;
     part(race?0x6d767c:alloy,s*.161,Math.cos(a)*.132,Math.sin(a)*.132,
       .03,.206,race?.025:.042,box,rim).rotation.x=a+.19;
+    if(lite)continue;
     part(ink,s*.145,.17*Math.cos(a),.17*Math.sin(a),.01,.018,.018,wheel,rim);
     if(i%2===0)part(alloy,s*.188,.042*Math.cos(a),.042*Math.sin(a),.014,.015,.015,wheel,rim);
   }

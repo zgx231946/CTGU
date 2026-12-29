@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Water } from 'three/addons/objects/Water.js';
+import { lite } from './quality.js';
 
 export const leaves=new Set(['深绿','嫩绿','香樟','松青','银杏','柳叶','花白','春桃','樱花']);
 
@@ -105,6 +106,44 @@ function banks(scene,points){
 }
 
 export function creek(scene,base){
+  if(lite){
+    // Use the existing river mesh and a small animated ripple shader instead
+    // of rendering a second mirrored campus on a CPU rasterizer.
+    const clock={value:0};
+    base.material=new T.ShaderMaterial({
+      side:T.DoubleSide,fog:true,
+      uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),time:clock},
+      vertexShader:`varying vec3 point;
+        #include <fog_pars_vertex>
+        void main(){
+          point=position;
+          vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+          gl_Position=projectionMatrix*mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader:`varying vec3 point;
+        #include <fog_pars_fragment>
+        uniform float time;
+        void main(){
+          vec3 view=cameraPosition-point;
+          float wave=sin(point.y*5.+sin(point.x*1.7+time)+time*2.);
+          float ripple=wave*sin(point.y*8.2-point.x*.8-time);
+          float shine=pow(1.-abs(normalize(view).z),4.);
+          vec3 water=mix(vec3(.026,.21,.22),vec3(.32,.57,.67),shine);
+          water+=ripple*.054*(1.-smoothstep(12.,54.,length(view)));
+          gl_FragColor=vec4(water,1.);
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        }`
+    });
+    const bounds=[];
+    const p=base.geometry.attributes.position.array;
+    for(let i=0;i<p.length;i+=12)bounds.push(new T.Box3().setFromArray(p.subarray(i,i+12)));
+    return (camera,time,frustum)=>{
+      clock.value=time;
+      return bounds.some(b=>frustum.intersectsBox(b)&&b.distanceToPoint(camera.position)<55);
+    };
+  }
   const geom=base.geometry.clone();
   const points=geom.attributes.position.array;
   const elevation=points[2];
@@ -205,6 +244,14 @@ function leafTexture(){
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
   return map;
+}
+
+// At campus scale each crown spans only a few pixels.
+export function distantTrees(group,items,material){
+  const trees=crowns(items);
+  const canopy=batch(group,new T.OctahedronGeometry(1),material,trees.length);
+  for(const {x,y,z,r,h,color} of trees)canopy.put(color,x,y,z,r,r,h);
+  canopy.finish();
 }
 
 export function woodland(scene,items){

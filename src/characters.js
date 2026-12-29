@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { ShadowMesh } from 'three/addons/objects/ShadowMesh.js';
+import { lite } from './quality.js';
 
 export const names=['小奶蛙','奶蛙','奶蛋','奶鼠','奶粉','奶狗'];
 const gold=0xffcf48, cocoa=0x715032, dark=0x241416;
-const sphere=new T.SphereGeometry(1,32,24);
+const sphere=lite?new T.SphereGeometry(1,14,10):new T.SphereGeometry(1,32,24);
 const paints=new Map();
 // A soft camera-side fill keeps the silhouette legible when facing away from the sun.
 function skin(options){
@@ -54,7 +55,7 @@ function body(parent,color,profile,depth,id,belly) {
   const mirror=p=>new T.Vector3(-p.x,p.y,p.z);
   const curve=new T.CatmullRomCurve3([mirror(points[1]),...points,mirror(points.at(-2))]);
   const vertices=[],uv=[],indices=[];
-  const rings=72,sides=80;
+  const rings=lite?24:72,sides=lite?28:80;
   for(let j=0;j<=rings;j++) {
     const {x:r,y,z}=curve.getPoint((1+(points.length-1)*j/rings)/(points.length+1));
     for(let i=0;i<=sides;i++) {

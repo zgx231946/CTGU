@@ -4,6 +4,7 @@ import { loadScene } from './scene.js';
 import { drawRadar } from './radar.js';
 import { fleet, vehicle } from './rides.js';
 import { launchers } from './launchers.js';
+import { lite } from './quality.js';
 
 import { character, names, portraits } from './characters.js';
 
@@ -164,7 +165,7 @@ function placeModel(){
   shadows.removeFromParent();
   if(!walking||ride)return;
   (indoors?room:campus).add(root);
-  if(!indoors)campus.add(shadows);
+  if(!indoors&&!lite)campus.add(shadows);
   pose(0,false);
 }
 
@@ -198,6 +199,7 @@ function visit(i,instant=false) {
 }
 
 function setLens(fov,near,far){
+  if(lite&&walking&&!indoors)far=ride?.spec.air?440:152;
   Object.assign(camera,{fov,near,far});
   camera.updateProjectionMatrix();
 }
@@ -535,7 +537,7 @@ function follow(){
   if(root.visible)camera.position.addScaledVector(back,arm);
   camera.lookAt(camera.position.clone().sub(back));
   if(!indoors){
-    model.projectShadow(sunlight,campus.userData.terrain);
+    if(!lite)model.projectShadow(sunlight,campus.userData.terrain);
     drawRadar($('radar'),campus.userData.map,places,player,yaw,root.visible?heading:yaw);
   }
   interaction();
@@ -546,20 +548,32 @@ function render(){
   effects.place(walking&&!indoors?weapon:0,player,camera,ride,models[selected].root.visible);
   if(!indoors){
     const center=walking?player:controls.target;
-    campus.userData.woodland(camera.position);
+    const dist=camera.position.distanceTo(center);
+    if(lite){
+      const overview=!walking&&dist>650;
+      campus.userData.detail.visible=!overview;
+      campus.userData.overview.visible=overview;
+      if(!walking){
+        camera.far=Math.min(6500,dist*2.7+160);
+        camera.updateProjectionMatrix();
+      }
+    }
+    campus.userData.woodland?.(camera.position);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     campus.userData.traffic.draw(frustum);
     byWater=campus.userData.creek(camera,last/1000,frustum);
     waterFrame=last;
-    const dist=camera.position.distanceTo(center);
     const size=clamp(dist*1.05,walking?58:110,2350);
-    campus.fog.near=walking?(ride?.spec.air?170:65):dist*.94;
-    campus.fog.far=walking?(ride?.spec.air?710:380):dist*2.7+155;
+    campus.fog.near=walking?(lite?camera.far*.32:ride?.spec.air?170:65):dist*.94;
+    campus.fog.far=walking?(lite?camera.far-4:ride?.spec.air?710:380):dist*2.7+155;
     campus.background.setHex(walking?0xb6ddf6:0xdceae6);
     campus.userData.sky.visible=walking;
-    if(walking)campus.userData.sky.position.copy(camera.position);
-    if (!shadowCenter || center.distanceTo(shadowCenter)>size*.14 || Math.abs(shadowCenter.size-size)>size*.24) {
+    if(walking){
+      campus.userData.sky.position.copy(camera.position);
+      campus.userData.sky.scale.setScalar(Math.min(1,(camera.far-2)/390));
+    }
+    if (!lite&&(!shadowCenter || center.distanceTo(shadowCenter)>size*.14 || Math.abs(shadowCenter.size-size)>size*.24)) {
       const sun=campus.userData.sun;
       sun.target.position.copy(center);
       sun.position.copy(center).add(sunlight);
@@ -637,18 +651,21 @@ function walkFov() {
 // opening film and a background tab say nothing about sustained GPU load.
 let pixelScale=1,previousDraw=0,sampleMs=0,samples=0;
 function adaptResolution(t){
-  const elapsed=t-previousDraw;
+  const start=previousDraw;
   previousDraw=t;
-  if(elapsed<=0||elapsed>100||document.hidden){
+  const elapsed=t-start;
+  if(!start||elapsed<=0||document.hidden){
     samples=sampleMs=0;
     return;
   }
-  sampleMs+=elapsed;
+  sampleMs+=Math.min(elapsed,150);
   samples++;
   if(sampleMs<1500)return;
   const average=sampleMs/samples;
   samples=sampleMs=0;
-  const next=average>22?.8:average<14?1:pixelScale;
+  const next=lite
+    ? (average>36?.8:average<24?1:pixelScale)
+    : (average>22?.8:average<14?1:pixelScale);
   if(next!==pixelScale){
     pixelScale=next;
     resize();
@@ -659,7 +676,8 @@ function resize() {
   if (walking) camera.fov=walkFov();
   camera.updateProjectionMatrix();
   // Limit the 3D buffer on high-DPI displays. DOM controls retain native resolution.
-  const ratio=Math.min(devicePixelRatio,1.8,Math.sqrt(1600000/(innerWidth*innerHeight)));
+  const budget=lite?480000:1600000;
+  const ratio=Math.min(devicePixelRatio,1.8,Math.sqrt(budget/(innerWidth*innerHeight)));
   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio*pixelScale);
   dirty=true;
 }
@@ -821,8 +839,8 @@ for(const dialog of document.querySelectorAll('dialog')){
 }
 
 async function start(){
-  renderer=new T.WebGLRenderer({canvas:view,antialias:true,stencil:true,alpha:false,powerPreference:'high-performance'});
-  renderer.shadowMap.enabled=true;
+  renderer=new T.WebGLRenderer({canvas:view,antialias:!lite,stencil:!lite,alpha:false,powerPreference:'high-performance'});
+  renderer.shadowMap.enabled=!lite;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
   [campus,room]=await Promise.all([loadScene(false),loadScene(true)]);

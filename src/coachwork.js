@@ -1,11 +1,12 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lite } from './quality.js';
 
 export const ink=0x121821,glass=0x1a3649,white=0xf6f3e9,gold=0xffb218,red=0xcb1426;
 export const alloy=0xabb4bd,rubber=0x101115,steel=0x39424b,led=0xe9faff,tail=0xff1635;
-export const box=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,28,18);
-export const wheel=new T.CylinderGeometry(.5,.5,1,40).rotateZ(Math.PI/2);
+export const box=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,lite?12:28,lite?8:18);
+export const wheel=new T.CylinderGeometry(.5,.5,1,lite?14:40).rotateZ(Math.PI/2);
 
 // Panoramic skylight for polished paint, glass and metal, also used in the garage.
 function skylight(){
@@ -29,12 +30,13 @@ function skylight(){
   tex.colorSpace=T.SRGBColorSpace;
   return tex;
 }
-const envMap=skylight(),paints=new Map();
+const envMap=lite?null:skylight(),paints=new Map();
 function finish(color){
   if(color.isMaterial)return color;
   if(paints.has(color))return paints.get(color);
   const polished=[glass,alloy,red,0x1164a3,white,gold].includes(color);
-  const mat=new T.MeshStandardMaterial({
+  const mat=lite?new T.MeshPhongMaterial({color,shininess:polished?50:12,
+    specular:polished?0x555555:0x181818}):new T.MeshStandardMaterial({
     color,envMap,envMapIntensity:polished?1.1:.43,
     roughness:color===glass?.085:polished?.21:.64,
     metalness:color===alloy?.84:color===glass?.61:polished?.38:.16
@@ -53,11 +55,12 @@ export function workshop(root){
     return mesh;
   }
   function soft(color,x,y,z,w,d,h,r=.04,parent=root){
+    if(lite)return part(color,x,y,z,w,d,h,box,parent);
     return part(color,x,y,z,1,1,1,new RoundedBoxGeometry(w,d,h,2,r),parent);
   }
   function trim(color,r,points,parent=root){
     const line=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
-    return part(color,0,0,0,1,1,1,new T.TubeGeometry(line,points.length*3,r,6),parent);
+    return part(color,0,0,0,1,1,1,new T.TubeGeometry(line,points.length*(lite?1:3),r,lite?4:6),parent);
   }
   function badge(text,x,y,z,width){
     const canvas=document.createElement('canvas');
@@ -84,7 +87,7 @@ export function shell(stations){
   };
   const rings=stations.map(section);
   const rails=rings[0].map((_,i)=>new T.CatmullRomCurve3(rings.map(q=>q[i])));
-  const segments=stations.length*4,points=[],indices=[],n=16;
+  const segments=stations.length*(lite?1:4),points=[],indices=[],n=16;
   for(let j=0;j<=segments;j++){
     const arc=rails.map(c=>c.getPoint(j/segments));
     const loop=arc.concat(arc.slice(1,-1).reverse().map(v=>new T.Vector3(-v.x,v.y,v.z)));
