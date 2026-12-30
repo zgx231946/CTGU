@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { car } from './cars.js';
+import { bike } from './bikes.js';
 import { workshop, combine, ink, glass, white, gold, red, alloy, steel, led, tail, wheel, ball } from './coachwork.js';
 
 export const fleet=[
@@ -7,11 +8,15 @@ export const fleet=[
   {name:'汽车',speed:21,turn:1.4,arm:7.5,eye:1.35},
   {name:'飞机',speed:44,turn:.85,arm:13,eye:1.6,air:true},
   {name:'坦克',speed:12,turn:1.25,arm:8.8,eye:1.85},
-  {name:'游艇',speed:13,turn:1,arm:9,eye:1.65,boat:true}
+  {name:'游艇',speed:13,turn:1,arm:9,eye:1.65,boat:true},
+  {name:'摩托车',speed:28,turn:1.85,arm:4.95,eye:1.56,bike:'motor',paint:red},
+  {name:'自行车',speed:7,turn:2.15,arm:4.85,eye:1.67,bike:'pedal',paint:gold},
+  {name:'电动自行车',speed:11,turn:1.95,arm:4.72,eye:1.58,bike:'electric',paint:0x23c3bc}
 ];
 
 // Local +Y points toward the nose. All dimensions are in campus metres.
 export function vehicle(spec){
+  if(spec.bike)return bike(spec);
   const root=new T.Group();
   const {air,boat,name}=spec;
   let prop,roll;
@@ -159,7 +164,14 @@ export function vehicle(spec){
     const shade=part(ink,0,0,.025,2.7,boat?6:4.8,.035,ball);
     shade.material=new T.MeshBasicMaterial({color:0x172332,transparent:true,opacity:.28,depthWrite:false});
   }
-  return {root,spec,animate(dt,speed,turn,time){
+  const mount=new T.Group(),roof=air?1.81:boat?1.73:name==='坦克'?1.8:name==='赛车'?1.26:1.52;
+  mount.position.set(.31,air?.54:-.12,roof+.345);
+  part(ink,0,0,-.343,.078,.31,.31,wheel,mount).rotation.y=Math.PI/2;
+  part(steel,0,0,-.202,.126,.126,.25,undefined,mount);
+  part(ink,0,0,-.082,.172,.178,.139,ball,mount);
+  mount.visible=false;
+  root.add(mount);
+  return {root,spec,mount,animate(dt,speed,turn,time){
     roll?.(dt*speed,turn);
     if(prop)prop.rotation.y+=dt*37;
     root.rotation.order='ZYX';

@@ -35,6 +35,7 @@ export function launchers(scene,renderer){
 
   function place(mode,player,camera,ride,avatar,first){
     gun.visible=!!mode;
+    if(ride)ride.mount.visible=!!mode;
     if(!mode)return;
     const spec=weapons[mode];
     if(current!==mode){
@@ -45,17 +46,19 @@ export function launchers(scene,renderer){
     const close=ride?!ride.root.visible:!avatar;
     hand.visible=close&&!ride;
     gun.quaternion.copy(camera.quaternion);
-    gun.scale.setScalar(close?.84:ride?1.38:1);
+    gun.scale.setScalar(close?.84:ride&&!ride.spec.bike?1.38:1);
     if(close){
       const offset=spec.pistol?.42:.33;
       gun.position.set(.18,ride&&first?-.11:-.158,-offset).applyQuaternion(camera.quaternion).add(camera.position);
       gun.rotateY(.153);
       gun.rotateX(.059);
+    }else if(ride){
+      ride.mount.getWorldPosition(gun.position);
     }else{
       gun.position.copy(player);
-      gun.position.z+=ride?ride.spec.eye+.63:.75;
+      gun.position.z+=.75;
       gun.translateX(.5);
-      gun.translateZ(ride?-.26:-.35);
+      gun.translateZ(-.35);
     }
     gun.translateZ(kick*.054);
     gun.rotateX(kick*.078-Math.PI/2);
@@ -192,7 +195,8 @@ export function launchers(scene,renderer){
       p.position.addScaledVector(p.velocity,dt);
       particle.position.copy(p.position);
       particle.rotation.set(p.life*9,i*3,p.life*7);
-      particle.scale.set(.65,.65,1.7).multiplyScalar(p.size*Math.min(1,p.life*4));
+      const fade=Math.min(1,p.life*4,p.position.distanceTo(camera.position)*.23);
+      particle.scale.set(.65,.65,1.7).multiplyScalar(p.size*fade);
       particle.updateMatrix();
       sparks.setMatrixAt(sparks.count,particle.matrix);
       sparks.setColorAt(sparks.count++,paint.setHex(p.color));

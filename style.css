@@ -362,6 +362,17 @@ kbd{font:600 12px/20px "Segoe UI";display:inline-block;min-width:21px;border-rad
 #equipment :is(#fleet,#weapons) [aria-pressed=true] span,#apply{background:var(--gold);color:#17191c}
 #equipment #hint{font-size:13px;min-height:3em;line-height:1.55;margin:0 0 9px}
 #apply{width:100%;padding:10px;font-weight:700}
+@media(min-width:640px) and (max-height:540px){
+  #equipment[open]{width:min(820px,96vw);display:grid;grid-template-columns:1fr 1fr;column-gap:14px;padding:10px 14px}
+  #equipment h2,#equipment h3{margin:0;font-size:18px;align-self:center}
+  #equipment .dismiss{top:6px;right:8px}
+  #fleet{grid-area:2/1/5/2}
+  #weapons{grid-area:2/2}
+  #fleet img{height:clamp(38px,16dvh,62px)}
+  #weapons img,#weapons svg{height:clamp(26px,10dvh,42px)}
+  #equipment #hint{align-self:center}
+  #apply{align-self:end;margin-bottom:9px}
+}
 .riding:not(.intro) #drive,.armed:not(.intro) #fire,.airborne:not(.intro) #altitude{
   position:fixed;display:flex;align-items:center;gap:8px;font-size:14px;background:var(--hud);color:white
 }

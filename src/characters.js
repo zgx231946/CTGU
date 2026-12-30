@@ -281,8 +281,8 @@ export function portraits(renderer,models,vehicles=false) {
   renderer.setSize(176,176,false);
   return models.map(({root,spec})=>{
     if(vehicles){
-      root.scale.setScalar(spec.air?.166:spec.boat?.31:spec.name==='坦克'?.292:.36);
-      root.position.z=-.34;
+      root.scale.setScalar(spec.bike?.81:spec.air?.166:spec.boat?.31:spec.name==='坦克'?.292:.36);
+      root.position.z=spec.bike?-.74:-.34;
     }
     scene.add(root);
     renderer.render(scene,camera);

@@ -2,13 +2,14 @@ import * as T from 'three';
 import { skyLight } from './dusk.js';
 import { workshop, combine, ink, steel, rubber, alloy, gold, red, ball } from './coachwork.js';
 import { windshield } from './windshield.js';
-import { roadDash, flightDeck, armor, helm } from './dashboards.js';
+import { roadDash, bikeDash, flightDeck, armor, helm } from './dashboards.js';
 
 // The fingers curl around the far side of the rim, the thumb rests on its inner edge.
-function glove(wheel,side){
+function glove(wheel,side,bike){
   const hand=new T.Group();
   wheel.add(hand);
-  hand.rotation.z=side*.4;
+  hand.rotation.z=side*(bike?Math.PI/2:.4);
+  if(bike)hand.position.set(side*.273,-.204,0);
   const {part}=workshop(hand),ivory=0xe8e7df;
   function pad(color,x,y,z,w,h,d,angle=0){
     part(color,side*x,y,z,w,h,d,ball).rotation.z=side*angle;
@@ -28,7 +29,7 @@ function glove(wheel,side){
   pad(ink,.206,-.015,.062,.057,.062,.014,.2);
   for(let j=-1;j<=1;j++)pad(gold,.206+j*.011,-.014,.07,.007,.028,.004,-.42);
   combine(hand);
-  return new T.Vector3(side*.222,-.064,.036).applyQuaternion(hand.quaternion);
+  return new T.Vector3(side*.222,-.064,.036).applyQuaternion(hand.quaternion).add(hand.position);
 }
 
 function sleeve(scene){
@@ -54,9 +55,17 @@ function controls(group,spec){
   const tank=spec.name==='坦克',race=spec.name==='赛车';
   wheel.position.set(0,race?-.262:-.284,race?-.64:-.59);
   wheel.rotation.x=-.24;
+  if(spec.bike)wheel.position.set(0,-.246,-.625);
   for(const s of [-1,1]){
     const grip=tank?new T.Group():wheel;
-    if(tank){
+    if(spec.bike){
+      trim(spec.bike==='motor'?ink:alloy,.015,[[0,-.044,-.063],[s*.121,-.041,-.056],[s*.194,0,-.01],[s*.362,0,0]],wheel);
+      soft(rubber,s*.28,0,0,.158,.044,.044,.018,wheel);
+      soft(steel,s*.19,0,-.014,.049,.066,.058,.008,wheel);
+      soft(s===1?red:gold,s*.19,.015,.015,.029,.017,.009,.003,wheel);
+      trim(alloy,.007,[[s*.196,.008,-.038],[s*.223,.026,-.074],[s*.35,.02,-.059]],wheel);
+      trim(rubber,.005,[[s*.19,0,-.041],[s*.14,.025,-.162],[s*.077,-.15,-.159]],wheel);
+    }else if(tank){
       wheel.add(grip);
       trim(steel,.014,[[s*.223,-.383,-.106],[s*.205,-.09,0],[s*.185,0,0]],grip);
       soft(rubber,s*.176,.042,0,.042,.181,.048,.02,grip).rotation.z=s*.32;
@@ -73,9 +82,10 @@ function controls(group,spec){
       soft(steel,s*.113,-.014,0,.15,.046,.029,.012,wheel).rotation.z=s*.14;
       soft(alloy,s*.113,-.03,.014,.144,.007,.012,.003,wheel).rotation.z=s*.14;
     }
-    arms.push({grip,arm:sleeve(group),wrist:glove(grip,s),elbow:new T.Vector3(s*.342,-.61,-.16),side:s});
+    arms.push({grip,arm:sleeve(group),wrist:glove(grip,s,spec.bike),elbow:new T.Vector3(s*.342,-.61,-.16),side:s});
   }
-  if(!tank){
+  if(spec.bike)combine(wheel);
+  else if(!tank){
     if(!spec.air&&!race){
       part(spec.boat?0x87452a:rubber,0,0,0,1,1,1,new T.TorusGeometry(.185,.021,16,80),wheel);
       if(spec.boat){
@@ -98,7 +108,8 @@ function controls(group,spec){
   }
   const up=new T.Vector3(0,1,0),axis=new T.Vector3();
   return steering=>{
-    if(!tank)wheel.rotation.z=-steering*.48;
+    if(spec.bike)wheel.rotation.y=-steering*.31;
+    else if(!tank)wheel.rotation.z=-steering*.48;
     for(const {arm,grip,wrist,elbow,side} of arms){
       if(tank){
         const travel=side*steering*.09;
@@ -121,14 +132,14 @@ export function cockpit(spec){
   const sunlight=new T.DirectionalLight(0xffdbb7,2.2);
   sunlight.position.set(-2,4,-1);
   scene.add(sunlight,new T.HemisphereLight(0xfff1ef,0x939ec3,1.65));
-  workshop(scene).part(rubber,0,-.85,0,2.45,.12,2.4);
-  const glass=windshield(scene,spec);
-  const update=spec.air?flightDeck(scene):spec.boat?helm(scene,spec):
+  if(!spec.bike)workshop(scene).part(rubber,0,-.85,0,2.45,.12,2.4);
+  const glass=spec.bike?null:windshield(scene,spec);
+  const update=spec.bike?bikeDash(scene,spec):spec.air?flightDeck(scene):spec.boat?helm(scene,spec):
     spec.name==='坦克'?armor(scene):roadDash(scene,spec);
   combine(scene);
   const steer=controls(scene,spec);
   return (renderer,camera,look,pitch,steering,speed,height,time)=>{
-    glass(skyLight.wetness.value);
+    glass?.(skyLight.wetness.value);
     sunlight.intensity=2.2*skyLight.daylight.value*(1-.72*skyLight.clouds.value);
     update(speed,height,time);
     steer(steering);

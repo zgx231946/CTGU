@@ -75,6 +75,41 @@ function dial(group,x,y,r,unit,max,light=false){
   return value=>needle.rotation.z=(.5-Math.min(1,Math.abs(value)/max))*4.6;
 }
 
+export function bikeDash(group,spec){
+  const {part,soft,trim}=workshop(group),{bike,paint}=spec;
+  const motor=bike==='motor',pedal=bike==='pedal';
+  trim(steel,.028,[[0,-.302,-.674],[0,-.391,-.59],[0,-.532,-.527]]);
+  trim(paint,.039,[[0,-.491,-.544],[0,-.558,-.449],[0,-.61,-.078]]);
+  soft(paint,0,-.335,-.64,.101,.123,.06,.019).rotation.x=-.55;
+  if(pedal){
+    soft(ink,0,-.24,-.741,.123,.128,.065,.024);
+    const speed=dial(group,0,-.24,.051,'km/h',30,true);
+    return v=>speed(v*3.6);
+  }
+  if(motor){
+    part(paint,0,-.535,-.382,.435,.511,.719,ball);
+    part(white,0,-.535,-.382,.117,.524,.72,ball);
+    part(steel,0,-.294,-.49,.131,.033,.166,ball);
+    for(const s of [-1,1]){
+      soft(paint,s*.118,-.283,-.799,.082,.174,.158,.031).rotation.z=-s*.39;
+      for(let i=0;i<3;i++)soft(alloy,s*.11,-.23-i*.025,-.714,.047,.01,.023,.004);
+    }
+  }else{
+    soft(paint,0,-.298,-.773,.357,.17,.13,.054);
+    for(let i=0;i<4;i++){
+      const y=-.36-i*.048;
+      trim(ink,.008,[[-.212,y,-.802],[-.235,y,-1.09],[.235,y,-1.09],[.212,y,-.802],[-.212,y,-.802]]);
+    }
+    for(const s of [-1,1])for(const z of [-.802,-1.09])part(ink,s*.219,-.433,z,.014,.16,.014);
+  }
+  soft(ink,0,-.254,-.745,.218,.114,.074,.02);
+  const panel=new T.Group();
+  panel.scale.setScalar(.61);
+  panel.position.set(0,-.151,-.275);
+  group.add(panel);
+  return digitalDisplay(panel,spec);
+}
+
 export function roadDash(group,spec){
   const race=spec.name==='赛车';
   const {part,soft,trim}=workshop(group),paint=race?red:0x1164a3;

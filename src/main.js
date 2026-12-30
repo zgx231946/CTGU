@@ -133,6 +133,7 @@ function resetInput(){
   for(const b of document.querySelectorAll('[data-key]'))b.classList.remove('down');
   speed=0;
   steering=0;
+  if(ride?.spec.bike)ride.animate(0,0,0);
 }
 
 function display() {
@@ -324,8 +325,8 @@ function openGarage(){
   showDialog('equipment');
 }
 
-function ridePitch({air,boat}){
-  return air?-.42:boat?-.26:roadPitch;
+function ridePitch({air,boat,bike}){
+  return air?-.42:boat?-.26:bike?-.17:roadPitch;
 }
 
 function board(next){
@@ -333,6 +334,7 @@ function board(next){
   if(!ride)returnPoint=snapshot();
   ride?.root.removeFromParent();
   ride=next;
+  if(ride.spec.bike)ride.animate(0,0,0);
   placeModel();
   campus.add(ride.root);
   const {air,boat}=ride.spec;
@@ -363,7 +365,7 @@ function leaveRide(){
 }
 
 function drive(dt,throttle,steer){
-  const {air,boat,turn,speed:max}=ride.spec;
+  const {air,boat,bike,turn,speed:max}=ride.spec;
   if(!air&&!boat&&!throttle&&!steer&&!speed&&!steering)return;
   steering=T.MathUtils.damp(steering,steer,12,dt);
   if(Math.abs(steering)<.001)steering=0;
@@ -379,15 +381,16 @@ function drive(dt,throttle,steer){
     player.y=clamp(player.y+dt*speed*y,-990,830);
     player.z=clamp(player.z+dt*24*(keys.has('KeyR')-keys.has('KeyF')),72,240);
   }else if(speed){
+    const clearance=boat?2.65:bike?1:1.85,halfWidth=bike?.37:1;
     const count=Math.ceil(Math.abs(speed*dt)/.3),step=speed*dt/count;
     const probe=new T.Vector3(),down=new T.Vector3(0,0,-1);
     const direction=new T.Vector3(x,y,0).multiplyScalar(Math.sign(step));
     for(let i=0;i<count;i++){
-      const reach=step+Math.sign(step)*(boat?2.65:1.85);
+      const reach=step+Math.sign(step)*clearance;
       const cx=player.x+x*reach,cy=player.y+y*reach;
-      let blocked=!boat&&campus.userData.traffic.blocked(cx,cy,1.08);
+      let blocked=!boat&&campus.userData.traffic.blocked(cx,cy,halfWidth+.08);
       if(blocked){speed=0;break}
-      for(const side of [-1,0,1]){
+      for(const side of [-halfWidth,0,halfWidth]){
         probe.set(cx+y*side,cy-x*side,boat?2.5:player.z+1);
         if(boat)blocked=!terrain.trace(probe,down,3).water;
         else{
@@ -397,11 +400,11 @@ function drive(dt,throttle,steer){
         }
         if(blocked)break;
       }
-      if(blocked||(!boat&&!terrain.step(player,x*step,y*step,1.85))){speed=0;break;}
+      if(blocked||(!boat&&!terrain.step(player,x*step,y*step,clearance))){speed=0;break;}
       if(boat){player.x+=x*step;player.y+=y*step;}
     }
   }
-  ride.animate(dt,speed,steer,last/1000);
+  ride.animate(dt,speed,bike?steering:steer,last/1000);
   dirty=true;
 }
 
@@ -510,7 +513,8 @@ function follow(){
     camera.position.copy(player);
     camera.position.z+=spec.eye;
     // Keep the reticle above the roof or tail when aiming in chase view.
-    if(weapon&&!first)camera.position.z+=spec.air?2.4:1.38;
+    if(spec.bike&&!first)camera.position.z+=weapon?.421:.32;
+    else if(weapon&&!first)camera.position.z+=spec.air?2.4:1.38;
     else if(!first&&!spec.air&&!spec.boat)camera.position.z+=.53;
     const arm=spec.air?spec.arm:campus.userData.terrain.trace(camera.position,back,spec.arm+.2).distance-.2;
     root.visible=!first&&arm>3.1;
@@ -766,7 +770,7 @@ function frame(t) {
   else previousDraw=0;
   if(!indoors&&!paused&&(dirty||t-trafficFrame>=(walking?16:33))){
     const elapsed=Math.min(.1,(t-trafficFrame)/1000);
-    if(campus.userData.traffic.update(elapsed,walking?player:null,ride?2.25:.43,frustum))dirty=true;
+    if(campus.userData.traffic.update(elapsed,walking?player:null,ride?.spec.bike?1:ride?2.25:.43,frustum))dirty=true;
     if(campus.userData.traffic.walk(elapsed,camera.position,frustum))dirty=true;
     trafficFrame=t;
   }
