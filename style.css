@@ -346,7 +346,7 @@ kbd{font:600 12px/20px "Segoe UI";display:inline-block;min-width:21px;border-rad
  .walking #reset{display:none}
 }
 /* Outdoor equipment */
-#garage,#drive,#altitude,#fire,#aim{display:none}
+#garage,#drive,#altitude,#fire,#aim,#keyHints{display:none}
 .walking:not(.inside) #garage{display:flex;grid-column:1/-1;background:var(--gold);color:#14181c;font-weight:700}
 #garage svg{width:19px}
 #equipment{width:min(523px,94vw);max-height:94dvh;padding:16px;overscroll-behavior:contain}
@@ -386,22 +386,43 @@ kbd{font:600 12px/20px "Segoe UI";display:inline-block;min-width:21px;border-rad
 #exitRide{border-left:1px solid #fff3}
 #drive button,#altitude button{padding:10px;color:var(--gold);touch-action:none}
 #altitude{right:var(--edge);top:42%}
-#fire{bottom:var(--edge);left:50%;transform:translateX(-50%);padding:11px 15px;border-bottom:3px solid var(--gold);touch-action:none}
+.walking:not(.inside):not(.intro) #keyHints{
+  display:flex;position:fixed;inset:auto 0 var(--edge);margin:auto;width:max-content;align-items:center;
+  gap:18px;padding:0 14px;color:white;background:var(--hud);font-size:13px;white-space:nowrap;pointer-events:none
+}
+#keyHints>span{display:flex;align-items:center;gap:6px;min-height:40px}
+#keyHints kbd{color:var(--gold);text-align:center;padding:0 4px;border-radius:3px}
+body:not(.armed) #fireHint,body:not(.riding) #exitHint{opacity:.58}
+.armed #fireHint,#fire i{display:none}
+.armed:not(.intro) #fire{
+  position:static;pointer-events:auto;touch-action:none;min-height:40px;
+  background:#ffffff10;padding:0 10px;box-shadow:inset 0 -2px var(--gold);font-size:inherit
+}
+#fire span{color:var(--gold)}
+@media(max-width:980px){
+  .walking:not(.inside):not(.intro) #keyHints{gap:10px;padding:0 9px;font-size:12px}
+  #keyHints>span{gap:4px}
+  #fire span{display:none}
+}
+@media(min-width:640px) and (max-width:860px){
+  .walking:not(.inside):not(.intro) #keyHints{left:calc(var(--radar) - 116px)}
+}
 .armed:not(.intro) #aim{display:block;position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:13px;height:13px;border:2px solid white;box-shadow:0 0 3px #000,inset 0 0 3px #000;border-radius:50%;pointer-events:none}
 #aim[data-hit]{color:var(--gold)}
 #aim[data-hit=npc]{color:#54fff5}
 #aim[data-hit]::before,#aim[data-hit]::after{content:"";position:absolute;top:50%;left:50%;width:34px;height:3px;background:linear-gradient(currentColor,currentColor) left/8px 100% no-repeat,linear-gradient(currentColor,currentColor) right/8px 100% no-repeat;filter:drop-shadow(0 1px 1px #111);transform:translate(-50%,-50%) rotate(45deg)}
 #aim[data-hit]::after{transform:translate(-50%,-50%) rotate(-45deg)}
 @media(max-width:760px),(any-pointer:coarse){
- #garage kbd,#fire kbd,#fire span{display:none}
- #fire{left:auto;right:var(--edge);bottom:164px;transform:none;border-radius:50%;padding:13px}
+ #garage kbd,#fire kbd,#fire b,#fire span{display:none}
+ .armed #fireHint,#fire i{display:flex}
+ .armed:not(.intro) #fire{position:fixed;right:var(--edge);bottom:164px;border-radius:50%;padding:13px;background:var(--hud)}
  .armed:not(.intro) #location{display:none}
  #altitude{top:auto;bottom:220px}
  .walking nav{top:var(--edge)}
 }
 @media(max-height:470px){
  .walking:not(.inside) #openMap{display:none}
- #fire{bottom:100px}
+ .armed:not(.intro) #fire{bottom:100px}
  #altitude{bottom:104px;right:calc(var(--edge) + 55px)}
 }
 @media(max-width:370px){
@@ -416,6 +437,21 @@ kbd{font:600 12px/20px "Segoe UI";display:inline-block;min-width:21px;border-rad
  .cockpit:not(.intro) #location{top:calc(var(--edge) + 155px);bottom:auto}
  .cockpit #altitude{top:40%;bottom:auto}
  @media(any-pointer:coarse),(max-width:760px){
-  .cockpit #fire{top:calc(var(--edge) + 150px);bottom:auto}
+  .cockpit.armed:not(.intro) #fire{top:calc(var(--edge) + 150px);bottom:auto}
  }
+}
+@media(max-width:700px){
+  .walking:not(.inside):not(.intro) #keyHints{font-size:11px;gap:9px}
+  #keyHints>span{min-height:29px}
+  #keyHints kbd{min-width:16px;font-size:11px;line-height:16px;padding:0 2px}
+}
+@media(max-width:639px){
+  .walking:not(.inside):not(.intro) #keyHints{bottom:20px}
+  .walking:not(.inside) :is(#player,#walk){bottom:55px}
+  .walking:not(.inside):not(.cockpit) #location{bottom:142px}
+  @media(max-height:570px){
+    .walking:not(.inside):not(.intro) #keyHints{bottom:5px}
+    .walking:not(.inside) :is(#player,#walk){bottom:39px}
+    .armed:not(.intro) #fire{bottom:128px}
+  }
 }

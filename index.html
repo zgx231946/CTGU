@@ -84,7 +84,13 @@
   <div id="altitude"><button data-key="KeyR">升</button><button data-key="KeyF">降</button></div>
   <div id="aim"></div>
   <button id="restore" hidden>复原校园</button>
-  <button id="fire" aria-label="发射"><i data-icon="burst"></i><span></span><kbd>空格</kbd></button>
+  <div id="keyHints" role="group" aria-label="户外快捷键">
+    <span><kbd>G</kbd>选择装备</span>
+    <span id="fireHint"><kbd>空格</kbd>发射</span>
+    <button id="fire" aria-label="发射"><i data-icon="burst"></i><kbd>空格</kbd><b>发射</b><span></span></button>
+    <span><kbd>V</kbd>切换视角</span>
+    <span id="exitHint"><kbd>X</kbd>下车</span>
+  </div>
   <div id="location"><span id="district"></span><small>三峡大学 &nbsp; / &nbsp; CTGU</small></div>
   <button id="interact"><kbd>E</kbd><span></span><i data-icon="arrow"></i></button>
   <div id="walk" class="panel">
