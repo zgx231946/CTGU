@@ -29,10 +29,11 @@ function glove(wheel,side,bike){
   pad(ink,.206,-.015,.062,.057,.062,.014,.2);
   for(let j=-1;j<=1;j++)pad(gold,.206+j*.011,-.014,.07,.007,.028,.004,-.42);
   combine(hand);
-  return new T.Vector3(side*.222,-.064,.036).applyQuaternion(hand.quaternion).add(hand.position);
+  const wrist=new T.Vector3(side*.222,-.064,.036).applyQuaternion(hand.quaternion).add(hand.position);
+  return {hand,wrist};
 }
 
-function sleeve(scene){
+export function sleeve(scene){
   const arm=new T.Group();
   scene.add(arm);
   const {part}=workshop(arm);
@@ -82,7 +83,7 @@ function controls(group,spec){
       soft(steel,s*.113,-.014,0,.15,.046,.029,.012,wheel).rotation.z=s*.14;
       soft(alloy,s*.113,-.03,.014,.144,.007,.012,.003,wheel).rotation.z=s*.14;
     }
-    arms.push({grip,arm:sleeve(group),wrist:glove(grip,s,spec.bike),elbow:new T.Vector3(s*.342,-.61,-.16),side:s});
+    arms.push({grip,arm:sleeve(group),...glove(grip,s,spec.bike),elbow:new T.Vector3(s*.342,-.61,-.16),side:s});
   }
   if(spec.bike)combine(wheel);
   else if(!tank){
@@ -107,15 +108,17 @@ function controls(group,spec){
     combine(wheel);
   }
   const up=new T.Vector3(0,1,0),axis=new T.Vector3();
-  return steering=>{
+  return (steering,armed)=>{
     if(spec.bike)wheel.rotation.y=-steering*.31;
     else if(!tank)wheel.rotation.z=-steering*.48;
-    for(const {arm,grip,wrist,elbow,side} of arms){
+    for(const {arm,hand,grip,wrist,elbow,side} of arms){
       if(tank){
         const travel=side*steering*.09;
         grip.position.z=travel;
         grip.rotation.x=travel/.383;
       }
+      arm.visible=hand.visible=side<0||!armed;
+      if(!arm.visible)continue;
       grip.updateWorldMatrix(true,false);
       arm.position.copy(wrist).applyMatrix4(grip.matrixWorld);
       axis.subVectors(arm.position,elbow);
@@ -138,11 +141,11 @@ export function cockpit(spec){
     spec.name==='坦克'?armor(scene):roadDash(scene,spec);
   combine(scene);
   const steer=controls(scene,spec);
-  return (renderer,camera,look,pitch,steering,speed,height,time)=>{
+  return (renderer,camera,look,pitch,steering,speed,height,time,armed)=>{
     glass?.(skyLight.wetness.value);
     sunlight.intensity=2.2*skyLight.daylight.value*(1-.72*skyLight.clouds.value);
     update(speed,height,time);
-    steer(steering);
+    steer(steering,armed);
     // Keep both grips in frame even with a narrow portrait viewport.
     eye.aspect=camera.aspect;
     eye.fov=Math.max(camera.fov,T.MathUtils.radToDeg(2*Math.atan(.64/eye.aspect)));

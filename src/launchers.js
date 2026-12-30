@@ -1,15 +1,23 @@
 import * as T from 'three';
 import { arsenal } from './weapons.js';
+import { sleeve } from './cockpit.js';
 import { glow } from './street.js';
-import { workshop, combine, ink, steel, gold, ball } from './coachwork.js';
+import { workshop, combine, ink, gold, ball } from './coachwork.js';
 
 function grip(){
-  const hand=new T.Group(),{part}=workshop(hand);
-  part(ink,.024,-.036,-.112,.109,.124,.122,ball);
-  for(let i=0;i<4;i++)part(steel,-.006,.019,-.075-i*.022,.104,.058,.027,ball);
-  part(steel,-.035,-.032,-.091,.039,.112,.05,ball).rotation.x=.36;
-  part(ink,.058,-.139,-.215,.118,.126,.283,ball).rotation.x=-.74;
-  part(gold,.042,-.089,-.159,.114,.118,.022,ball).rotation.x=-.74;
+  const hand=new T.Group(),{part}=workshop(hand),ivory=0xe8e7df;
+  part(ink,.029,-.036,-.111,.113,.122,.128,ball);
+  part(ivory,.029,-.053,-.112,.111,.112,.118,ball);
+  for(let i=0;i<4;i++){
+    const z=-.072-i*.025;
+    part(ink,.007,.025,z,.112,.056,.031,ball);
+    part(ivory,-.033,.008,z,.036,.062,.025,ball);
+    part(ivory,.046,.011,z,.049,.064,.025,ball);
+  }
+  part(ink,-.026,-.056,-.089,.056,.122,.054,ball).rotation.x=.36;
+  part(ivory,-.036,-.059,-.086,.046,.117,.044,ball).rotation.x=.36;
+  part(ink,.038,-.103,-.118,.078,.026,.071,ball);
+  for(let i=-1;i<=1;i++)part(gold,.038+i*.014,-.117,-.118,.008,.008,.034,ball).rotation.y=-.43;
   combine(hand);
   return hand;
 }
@@ -17,6 +25,24 @@ function grip(){
 export function launchers(scene,renderer){
   const {terrain,damage,traffic}=scene.userData;
   const weapons=arsenal(renderer),gun=new T.Group(),hand=grip(),active=[];
+  const arm=sleeve(gun);
+  arm.position.set(.044,-.077,-.151);
+  const forearm=new T.Vector3(-.21,.32,.37),wristOffset=new T.Vector3();
+  arm.scale.y=forearm.length();
+  arm.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),forearm.normalize());
+  // Draw the driver's weapon after the windshield. Keeping the world camera
+  // here also keeps the muzzle and the tracer in the same coordinate system.
+  const foreground=new T.Scene(),key=new T.DirectionalLight(0xffdbb7,2);
+  foreground.add(key,key.target,new T.HemisphereLight(0xfff1ef,0x939ec3,1.65));
+  function drawGrip(camera){
+    key.target.position.copy(gun.position);
+    key.position.set(-2,4,1).applyQuaternion(camera.quaternion).add(gun.position);
+    const autoClear=renderer.autoClear;
+    renderer.autoClear=false;
+    renderer.clearDepth();
+    renderer.render(foreground,camera);
+    renderer.autoClear=autoClear;
+  }
   const aim=document.getElementById('aim');
   const amber=new T.MeshBasicMaterial({color:0xffba36});
   const hot=new T.MeshBasicMaterial({color:0xfff4bc});
@@ -35,7 +61,10 @@ export function launchers(scene,renderer){
 
   function place(mode,player,camera,ride,avatar,first){
     gun.visible=!!mode;
-    if(ride)ride.mount.visible=!!mode;
+    if(ride&&ride.mount.visible!==!!mode){
+      ride.mount.visible=!!mode;
+      ride.refreshPose?.();
+    }
     if(!mode)return;
     const spec=weapons[mode];
     if(current!==mode){
@@ -44,12 +73,21 @@ export function launchers(scene,renderer){
       current=mode;
     }
     const close=ride?!ride.root.visible:!avatar;
-    hand.visible=close&&!ride;
+    const driving=ride&&first;
+    const layer=driving?foreground:scene;
+    if(gun.parent!==layer)layer.add(gun);
+    hand.visible=close||!!ride?.spec.bike;
+    arm.visible=close;
     gun.quaternion.copy(camera.quaternion);
-    gun.scale.setScalar(close?.84:ride&&!ride.spec.bike?1.38:1);
-    if(close){
+    gun.scale.setScalar(driving?.77:close?.84:ride&&!ride.spec.bike?1.38:1);
+    if(driving){
+      const x=Math.min(.236,.31*camera.aspect);
+      gun.position.set(x,-.094,-.49).applyQuaternion(camera.quaternion).add(camera.position);
+      gun.rotateY(x*.91);
+      gun.rotateX(.047);
+    }else if(close){
       const offset=spec.pistol?.42:.33;
-      gun.position.set(.18,ride&&first?-.11:-.158,-offset).applyQuaternion(camera.quaternion).add(camera.position);
+      gun.position.set(.18,-.158,-offset).applyQuaternion(camera.quaternion).add(camera.position);
       gun.rotateY(.153);
       gun.rotateX(.059);
     }else if(ride){
@@ -60,8 +98,9 @@ export function launchers(scene,renderer){
       gun.translateX(.5);
       gun.translateZ(-.35);
     }
-    gun.translateZ(kick*.054);
+    if(!ride?.spec.bike||close)gun.translateZ(kick*.054);
     gun.rotateX(kick*.078-Math.PI/2);
+    if(ride?.spec.bike&&!close)gun.position.sub(wristOffset.copy(arm.position).applyQuaternion(gun.quaternion));
     flash.visible=kick>.46;
     flash.position.set(0,spec.muzzle+.08,0);
     flash.scale.set(.07,.19,.07).multiplyScalar(kick);
@@ -212,5 +251,5 @@ export function launchers(scene,renderer){
     delete aim.dataset.hit;
     gun.visible=false;
   }
-  return {weapons,place,fire,tick,clear};
+  return {weapons,place,drawGrip,fire,tick,clear};
 }

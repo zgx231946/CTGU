@@ -635,7 +635,8 @@ function render(){
   renderer.render(indoors?room:campus,camera);
   if(ride&&first){
     ride.cabin??=cockpit(ride.spec);
-    ride.cabin(renderer,camera,heading-yaw,pitch,steering,speed,player.z,last/1000);
+    ride.cabin(renderer,camera,heading-yaw,pitch,steering,speed,player.z,last/1000,!!weapon);
+    if(weapon)effects.drawGrip(camera);
   }
   layoutMarkers(camera.position.distanceTo(controls.target));
   dirty=false;

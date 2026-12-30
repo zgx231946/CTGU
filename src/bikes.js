@@ -28,7 +28,7 @@ function rollingWheel(parent,y,r,tire,paint,motor){
 
 // The rider and the steering pivot share the chassis frame. Solve each pair
 // of limbs in that frame so the hands stay on the grips through a turn.
-function rider(body,fork,{paint,motor,pedal,seat,bar}){
+function rider(body,fork,{paint,motor,pedal,seat,bar,mount}){
   const suit=new T.Group(),{part,soft}=workshop(suit);
   body.add(suit);
   const jacket=motor?ink:paint,accent=motor?paint:ink;
@@ -68,6 +68,10 @@ function rider(body,fork,{paint,motor,pedal,seat,bar}){
     };
   }
   const sides=[-1,1].map(s=>{
+    const glove=new T.Group();
+    fork.add(glove);
+    joint(rubber,s*.308,-.092,bar,.115,.118,.115,ball,glove);
+    joint(white,s*.308,-.088,bar+.036,.102,.093,.066,ball,glove);
     const x=s*(motor?.217:.151);
     const shoulder=new T.Vector3(s*.191,chestY,chestZ),wrist=new T.Vector3(),elbow=new T.Vector3();
     const top=new T.Vector3(s*.129,-.17,hip),foot=new T.Vector3(),knee=new T.Vector3();
@@ -77,7 +81,9 @@ function rider(body,fork,{paint,motor,pedal,seat,bar}){
     const peg=joint(steel,x,0,0,.128,.09,.033);
     const crank=limb(alloy,.017),axle=new T.Vector3(x*.63,0,.323);
     return phase=>{
-      wrist.set(s*.308,-.092,bar).applyMatrix4(fork.matrix);
+      glove.visible=s<0||!mount.visible;
+      if(glove.visible)wrist.set(s*.308,-.092,bar).applyMatrix4(fork.matrix);
+      else wrist.copy(mount.position);
       elbow.lerpVectors(shoulder,wrist,.49);
       elbow.x+=s*.066;
       elbow.y-=.105;
@@ -128,8 +134,6 @@ export function bike(spec){
     trim(motor?gold:alloy,motor?.036:.018,[[s*.093,span-.421,r],[s*.093,0,bar-.031]],fork);
     trim(steel,.021,[[0,0,bar-.045],[s*.161,-.013,bar],[s*.364,-.098,bar]],fork);
     part(ink,s*.308,-.092,bar,.171,.051,.051,wheel,fork);
-    part(rubber,s*.308,-.092,bar,.115,.118,.115,ball,fork);
-    part(white,s*.308,-.088,bar+.036,.102,.093,.066,ball,fork);
     if(!pedal){
       trim(ink,.012,[[s*.18,-.031,bar],[s*.339,.062,bar+.164]],fork);
       part(ink,s*.352,.058,bar+.161,.166,.058,.104,ball,fork);
@@ -176,13 +180,12 @@ export function bike(spec){
   }
   combine(frame);
   combine(fork);
-  const mount=new T.Group();
-  fork.add(mount);
-  mount.position.set(.414,.071,bar+.212);
-  trim(steel,.023,[[-.262,-.095,-.212],[-.063,-.076,-.212],[0,0,-.135],[0,0,-.065]],mount);
-  soft(ink,0,0,-.092,.091,.099,.108,.023,mount);
+  // Anchor the right wrist to the rider instead of the moving handlebars.
+  const mount=new T.Object3D();
+  body.add(mount);
+  mount.position.set(.366,.293,bar+.139);
   mount.visible=false;
-  const pose=rider(body,fork,{paint,motor,pedal,seat,bar});
+  const pose=rider(body,fork,{paint,motor,pedal,seat,bar,mount});
   const shadow=workshop(root).part(ink,0,0,.021,.807,span*2+.71,.026,ball);
   shadow.material=new T.MeshBasicMaterial({color:0x172332,transparent:true,opacity:.31,depthWrite:false});
   let phase=0;
@@ -197,5 +200,5 @@ export function bike(spec){
     pose(phase);
   }
   animate(0,0,0);
-  return {root,spec,animate,mount};
+  return {root,spec,animate,mount,refreshPose:()=>pose(phase)};
 }
