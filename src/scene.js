@@ -1,18 +1,15 @@
 import * as T from 'three';
 import { terrain } from './terrain.js';
 import { damage } from './damage.js';
-import { creek, distantTrees, leaves, woodland } from './landscape.js';
+import { creek, leaves, plantColors, woodland } from './landscape.js';
 import { extractTraffic, traffic } from './traffic.js';
 import { campusMap } from './radar.js';
 import { lite } from './quality.js';
-import { eveningSky, finishExterior, outskirts, sunlight, shadeCrowns } from './dusk.js';
+import { outdoorSky, finishExterior, outskirts, shadeCrowns } from './dusk.js';
 import { boulevard } from './street.js';
 
 const palette = window.campus.colors;
 for (const [name, hex] of Object.entries({
-  '草甸':0xb1ce86, '草皮':0x7fc175, '条草':0x6cb167, '香樟':0x559258,
-  '松青':0x398766, '柳叶':0x9dc956, '深绿':0x28785b, '嫩绿':0x8dc34e,
-  '坡地':0x82ba6b, '山林':0x72a965, '银杏':0xf3bd52, '樱花':0xffb6c9,
   '溪流':0x41b9c7, '湖岸':0x83dbd5, '湖蓝':0x478295, '玻璃':0x275269,
   '天光':0x81bbca, '石板':0xd9d5cb, '金属':0x476272, '瓷白':0xfffcf1
 })) palette[name] = new T.Color(hex).toArray();
@@ -220,13 +217,15 @@ export async function loadScene(inside) {
   if(!inside){
     const items=[...groups.values()].flat();
     scene.userData.traffic=traffic(scene,extractTraffic(items));
-    boulevard(scene,items);
+    scene.userData.lamps=boulevard(scene,items);
     scene.userData.map=campusMap(items);
   }
   const contact=contactMap(inside,trees);
+  const planting=[];
   for (const [type,items] of groups) {
     const vertices=items.reduce((k,a)=>k+a.coords.length/3,0);
     const xyz=new Float32Array(vertices*3), colors=new Float32Array(vertices*3);
+    const colorAttr=new T.BufferAttribute(colors,3);
     const idx=new Uint32Array(items.reduce((k,a)=>k+a.indices.length,0));
     const ground=type==='ground'||type==='floor'||type==='creek';
     const finish=!inside&&(type==='ground'||type==='solid')?new Uint8Array(vertices):null;
@@ -235,6 +234,8 @@ export async function loadScene(inside) {
     for (const {name,coords,indices} of items) {
       const base=i;
       const [r,g,b]=palette[name];
+      const shades=!inside&&plantColors[name]?new Float32Array(coords.length/3):null;
+      if(shades)planting.push({name,base,shades,colorAttr});
       for (const k of indices) idx[j++]=k+i;
       const glass=['湖蓝','玻璃','天光'].includes(name);
       if(finish){
@@ -254,6 +255,7 @@ export async function loadScene(inside) {
           f=inside ? .69+.31*Math.min(1,z*1.35) : .75+.25*Math.min(1,z*.12);
           if (glass) f*=.84+.34*Math.sin((x+y)*.14+z*.32)+z*.014;
         }
+        if(shades)shades[i-base]=f;
         colors[i*3]=r*f;
         colors[i*3+1]=g*f;
         colors[i*3+2]=b*f;
@@ -270,7 +272,7 @@ export async function loadScene(inside) {
     }
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.BufferAttribute(xyz,3));
-    geometry.setAttribute('color',new T.BufferAttribute(colors,3));
+    geometry.setAttribute('color',colorAttr);
     geometry.setIndex(new T.BufferAttribute(idx,1));
     // Flat faces use derivatives for lighting. Shadow projection still needs a
     // nonzero normal attribute for the world-space bias in Three's vertex shader.
@@ -285,16 +287,12 @@ export async function loadScene(inside) {
       const map=windowView();
       map.wrapS=T.RepeatWrapping;
       mat=new T.MeshBasicMaterial({map,side:T.DoubleSide});
+      scene.userData.window=mat;
     }
     if(type==='canopy'){
       mat.flatShading=false;
-      scene.userData.woodland=woodland(scene,items);
       addTiles(scene,geometry,mat);
-      if(lite){
-        const distant=new T.MeshLambertMaterial();
-        distant.onBeforeCompile=mat.onBeforeCompile;
-        distantTrees(scene.userData.overview,items,distant);
-      }
+      scene.userData.woodland=woodland(scene,items,mat.onBeforeCompile);
       shadeCrowns(mat);
       continue;
     }
@@ -321,17 +319,30 @@ export async function loadScene(inside) {
     const fill=new T.HemisphereLight(0xeefaff,0xffc689,1);
     fill.position.set(0,0,1);
     scene.add(sun,fill);
+    scene.userData.sun=sun;
     scene.fog=new T.FogExp2(0xfffdf2,.012);
   } else {
     scene.background=new T.Color(0xdceae6);
     scene.fog=new T.Fog(0xc68b9d,300,930);
-    const sky=eveningSky();
+    const sky=outdoorSky();
+    // The tiled meshes share these color buffers. Repaint only the planted
+    // spans on a season change, retaining the original variation per vertex.
+    scene.userData.plants=season=>{
+      for(const {name,base,shades,colorAttr} of planting){
+        const {r,g,b}=plantColors[name][season];
+        for(let j=0;j<shades.length;j++){
+          const f=shades[j];
+          colorAttr.setXYZ(base+j,r*f,g*f,b*f);
+        }
+        colorAttr.needsUpdate=true;
+      }
+      scene.userData.woodland.season(season);
+    };
     scene.add(sky);
     scene.userData.sky=sky;
     scene.userData.outskirts=outskirts();
     scene.add(scene.userData.outskirts);
     const sun=new T.DirectionalLight(0xffa366,3.9);
-    sun.position.copy(sunlight);
     sun.castShadow=true;
     sun.shadow.mapSize.set(2048,2048);
     sun.shadow.bias=-.00011;
@@ -340,6 +351,7 @@ export async function loadScene(inside) {
     const fill=new T.HemisphereLight(0xbbcbff,0xc391aa,1.42);
     fill.position.set(0,0,1);
     scene.add(sun,sun.target,fill);
+    scene.userData.fill=fill;
     scene.userData.sun=sun;
   }
   return scene;

@@ -1,13 +1,11 @@
 import * as T from 'three';
 import { workshop, ink, alloy, gold } from './coachwork.js';
 
-// Bake the tint, reflected streaks and residual rain into one transparent pane.
+// Repaint the same pane only when the rain starts or stops.
 // Leave the central sightline clear. The pane moves with the frame when looking around.
-function glazing(spec){
-  const canvas=document.createElement('canvas');
-  canvas.width=1024;
-  canvas.height=512;
+function glazing(canvas,spec,rain){
   const c=canvas.getContext('2d'),tint=c.createLinearGradient(0,0,0,512);
+  c.clearRect(0,0,1024,512);
   tint.addColorStop(0,spec.boat?'#52cadd88':'#104669a3');
   tint.addColorStop(.28,'#75c7db26');
   tint.addColorStop(.72,'#b7edff0c');
@@ -24,7 +22,7 @@ function glazing(spec){
     c.fillRect(x,0,w,512);
     c.restore();
   }
-  for(let i=0;i<350;i++){
+  if(rain)for(let i=0;i<350;i++){
     const x=(i*379)%1024,y=(i*i*13+i*247)%509;
     if(Math.abs(x-512)<350&&y>112&&y<455)continue;
     const r=1.1+1.4*Math.sin(i*24)**2;
@@ -63,9 +61,6 @@ function glazing(spec){
       c.stroke();
     }
   }
-  const map=new T.CanvasTexture(canvas);
-  map.colorSpace=T.SRGBColorSpace;
-  return new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
 }
 
 export function windshield(group,spec){
@@ -92,7 +87,13 @@ export function windshield(group,spec){
   geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geo.setIndex(indices);
-  group.add(new T.Mesh(geo,glazing(spec)));
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;
+  canvas.height=512;
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  const pane=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
+  group.add(new T.Mesh(geo,pane));
   trim(ink,boat?.015:air?.029:.038,upper);
   trim(ink,.019,lower);
   if(air||boat)trim(air?gold:alloy,air?.013:.009,upper.map(([x,y,z])=>[x,y,z+(air?.026:.014)]));
@@ -100,4 +101,11 @@ export function windshield(group,spec){
     trim(boat?alloy:ink,boat?.018:.052,[lower[i],upper[i]]);
   }
   if(!air&&!boat&&!tank)part(ink,0,.401,.04,1.55,.102,1.21);
+  let wet;
+  return rain=>{
+    if(wet===rain)return;
+    wet=rain;
+    glazing(canvas,spec,rain);
+    map.needsUpdate=true;
+  };
 }

@@ -1,9 +1,32 @@
 import * as T from 'three';
 import { Water } from 'three/addons/objects/Water.js';
 import { lite } from './quality.js';
-import { sunset } from './dusk.js';
+import { skyLight } from './dusk.js';
 
-export const leaves=new Set(['深绿','嫩绿','香樟','松青','银杏','柳叶','花白','春桃','樱花']);
+export const leaves=new Set(['深绿','嫩绿','香樟','松青','银杏','柳叶','花白','春桃','樱花','桃粉']);
+
+// Spring flowers turn into green leaves, then amber and sparse brown crowns.
+// Evergreens keep distinct greens even in winter.
+export const plantColors={
+  '草甸':[0x9dc76b,0x68ae55,0xcbb465,0xb8ad90],
+  '草皮':[0x84c95b,0x419749,0xbba653,0xb9af91],
+  '条草':[0x6bb64b,0x398044,0xb09048,0x9d927b],
+  '坡地':[0x86b957,0x478851,0xb2924d,0x96947f],
+  '山林':[0x71ad50,0x397f48,0x996a36,0x61736b],
+  '松青':[0x438768,0x257053,0x476c45,0x365b59],
+  '香樟':[0x6ba04a,0x358249,0x90812f,0x496b52],
+  '深绿':[0x438f58,0x156442,0xbb4b25,0x4c675d],
+  '嫩绿':[0x9fd348,0x65b32d,0xed7220,0x947963],
+  '银杏':[0xb2d54d,0x86b72e,0xffbd19,0xa08a70],
+  '柳叶':[0xaddc5a,0x76aa36,0xde9629,0x8e836c],
+  '花白':[0xfff6eb,0x58a031,0xffa83a,0xaf9683],
+  '春桃':[0xff87ac,0x65ab40,0xdf5223,0x907563],
+  '樱花':[0xffbed6,0x73b044,0xe66b30,0xa28270],
+  '桃粉':[0xf36c99,0x50913f,0xbe471e,0x816c60]
+};
+for(const colors of Object.values(plantColors)){
+  for(let i=0;i<4;i++)colors[i]=new T.Color(colors[i]);
+}
 
 // Seed each plant by its position so revisiting a bank never changes its shape.
 function randomAt(x,y){
@@ -103,6 +126,11 @@ function banks(scene,points){
     });
     sections.push({bounds,meshes});
   }
+  scene.userData.bankPlants=season=>{
+    bladeMat.color.setHex([0xe0ff9e,0x99ef83,0xff9f53,0xcba883][season]);
+    leafMat.visible=season!==3;
+    leafMat.color.setHex(season===2?0xf8b359:0xffffff);
+  };
   return sections;
 }
 
@@ -113,7 +141,7 @@ export function creek(scene,base){
     const clock={value:0};
     base.material=new T.ShaderMaterial({
       side:T.DoubleSide,fog:true,
-      uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),time:clock,sun:{value:sunset}},
+      uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),time:clock,...skyLight},
       vertexShader:`varying vec3 point;
         #include <fog_pars_vertex>
         void main(){
@@ -124,18 +152,18 @@ export function creek(scene,base){
         }`,
       fragmentShader:`varying vec3 point;
         #include <fog_pars_fragment>
-        uniform float time;
-        uniform vec3 sun;
+        uniform float time,daylight;
+        uniform vec3 sun,skyTint,glare,waterTone;
         void main(){
           vec3 view=cameraPosition-point;
           float wave=sin(point.y*5.+sin(point.x*1.7+time)+time*2.);
           float ripple=wave*sin(point.y*8.2-point.x*.8-time);
           float shine=pow(1.-abs(normalize(view).z),4.);
           vec3 ray=normalize(vec3(-view.xy,view.z));
-          vec3 water=mix(vec3(.017,.067,.13),vec3(.25,.18,.32),shine);
+          vec3 water=mix(waterTone,skyTint*.67,shine);
           float glint=length((ray-sun+vec3(.17*ripple,0.,0.))*vec3(1.,1.,.45));
-          water+=vec3(1.,.36,.12)*1.65*exp(-glint*9.);
-          water+=ripple*.049*(1.-smoothstep(12.,54.,length(view)));
+          water+=glare*1.65*exp(-glint*9.);
+          water+=ripple*(.008+.041*daylight)*(1.-smoothstep(12.,54.,length(view)));
           gl_FragColor=vec4(water,1.);
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -156,11 +184,13 @@ export function creek(scene,base){
   geom.translate(0,0,-elevation);
   const water=new Water(geom,{
     textureWidth:512,textureHeight:384,waterNormals:ripples(),distortionScale:1.45,
-    sunDirection:sunset,sunColor:0xffb465,
+    sunDirection:skyLight.sun.value,
     waterColor:0x19365b,fog:true,side:T.DoubleSide
   });
   water.position.z=elevation;
   water.material.uniforms.size.value=15;
+  water.material.uniforms.sunColor=skyLight.glare;
+  water.material.uniforms.waterColor=skyLight.waterTone;
   // Water's shader assumes Y-up. The Blender export and its mirror plane use Z-up.
   water.material.fragmentShader=water.material.fragmentShader
     .replace('worldPosition.xz','worldPosition.xy')
@@ -228,7 +258,7 @@ function crowns(items){
       const size=box.getSize(new T.Vector3()),r=(size.x+size.y)/4;
       if(r<.7||size.z<1.5||r>12)continue;
       const {x,y,z}=box.getCenter(new T.Vector3());
-      result.push({x,y,z,r,h:size.z/2,color:new T.Color().fromArray(window.campus.colors[name])});
+      result.push({x,y,z,r,h:size.z/2,name});
     }
   }
   return result;
@@ -251,16 +281,75 @@ function leafTexture(){
   return map;
 }
 
-// At campus scale each crown spans only a few pixels.
-export function distantTrees(group,items,material){
-  const trees=crowns(items);
-  const canopy=batch(group,new T.OctahedronGeometry(1),material,trees.length);
-  for(const {x,y,z,r,h,color} of trees)canopy.put(color,x,y,z,r,r,h);
-  canopy.finish();
+// One instanced strip of crossed grass tufts per nearby planting, with
+// spring wildflowers. Use the flat meadow only, leaving paving and water clear.
+function meadow(scene){
+  const canvas=document.createElement('canvas');
+  canvas.width=256;
+  canvas.height=96;
+  const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  const mat=new T.MeshLambertMaterial({map,side:T.DoubleSide,alphaTest:.42});
+  const patches=batch(scene,new T.PlaneGeometry().rotateX(Math.PI/2),mat,lite?250:800);
+  patches.mesh.receiveShadow=false;
+  function season(index){
+    mat.visible=index!==3;
+    if(!mat.visible)return;
+    const rand=randomAt(36,7);
+    const blades=ctx.createLinearGradient(0,12,0,96);
+    blades.addColorStop(0,['#a6db43','#7fc147','#e6b953'][index]);
+    blades.addColorStop(1,['#3b671f','#264b19','#684824'][index]);
+    ctx.clearRect(0,0,256,96);
+    for(let i=0;i<240;i++){
+      const x=rand()*256,y=12+rand()*70,bend=rand()*26-13;
+      ctx.fillStyle=blades;
+      ctx.beginPath();
+      ctx.moveTo(x,96);
+      ctx.lineTo(x+bend,y);
+      ctx.lineTo(x+5,96);
+      ctx.fill();
+      if(index!==0||i%7)continue;
+      ctx.fillStyle=['#fff8d2','#ffb5dc','#ffda52'][i%3];
+      ctx.beginPath();
+      ctx.arc(x+bend,y,4+rand()*5,0,2*Math.PI);
+      ctx.fill();
+    }
+    map.needsUpdate=true;
+  }
+  const color=new T.Color();
+  function plant(x,y,rand){
+    if(!mat.visible||patches.mesh.count>=patches.mesh.instanceMatrix.count)return;
+    const ground=scene.userData.terrain.height(x,y,0);
+    if(ground===null||Math.abs(ground)>.01)return;
+    for(let i=0;i<5;i++){
+      const a=i*1.26+rand(),d=.55+rand()*.85,h=.17+rand()*.17;
+      const px=x+d*Math.cos(a),py=y+d*Math.sin(a);
+      color.setScalar(.55+rand()*.49);
+      for(const angle of [a,a+1.57])patches.put(color,px,py,h*.48,1.13,1,h,0,0,angle);
+    }
+  }
+  return {mesh:patches.mesh,finish:patches.finish,plant,season};
 }
 
-export function woodland(scene,items){
+// At campus scale each crown spans only a few pixels.
+function distantTrees(group,trees,cut){
+  const material=new T.MeshLambertMaterial();
+  material.onBeforeCompile=cut;
+  const canopy=batch(group,new T.OctahedronGeometry(1),material,trees.length);
+  return season=>{
+    canopy.mesh.count=0;
+    for(const {x,y,z,r,h,name} of trees){
+      canopy.put(plantColors[name][season],x,y,z,r,r,h);
+    }
+    canopy.finish();
+  };
+}
+
+export function woodland(scene,items,cut){
   const all=crowns(items);
+  const overview=lite?distantTrees(scene.userData.overview,all,cut):null;
+  const grass=meadow(scene);
+  let season=0;
   const cluster=new T.PlaneGeometry(1,1,lite?1:2,lite?1:2);
   const p=cluster.attributes.position;
   if(!lite)for(let i=0;i<p.count;i++)p.setZ(i,-.57*(p.getX(i)**2+p.getY(i)**2));
@@ -275,10 +364,10 @@ export function woodland(scene,items){
     new T.MeshLambertMaterial(),lite?240:2800,true);
   const bark=new T.Color(0x725039),shade=new T.Color();
   const last=new T.Vector3(Infinity,0,0);
-  return position=>{
+  function draw(position){
     if(last.distanceTo(position)<(lite?8:18))return;
     last.copy(position);
-    branch.mesh.count=foliage.mesh.count=0;
+    grass.mesh.count=branch.mesh.count=foliage.mesh.count=0;
     const nearby=[];
     for(const crown of all){
       const d=position.distanceToSquared(crown);
@@ -287,25 +376,37 @@ export function woodland(scene,items){
     nearby.sort((a,b)=>a.d-b.d);
     for(const {crown,d:distance} of nearby){
       if(foliage.mesh.count>=foliage.mesh.instanceMatrix.count)break;
-      const {x,y,z,r,h,color}=crown;
+      const {x,y,z,r,h,name}=crown;
+      const color=plantColors[name][season];
+      const sparse=season===3&&color.r>color.g;
       const random=randomAt(x,y);
+      if(distance<32**2)grass.plant(x,y,randomAt(y,x));
       for(let i=0;i<4;i++){
         const a=i*1.57+random()*.9;
         const length=Math.hypot(h*.95,r*.73);
         branch.put(bark,x+.34*r*Math.cos(a),y+.34*r*Math.sin(a),z-h*.85,
           .055*r,.055*r,length,0,Math.atan2(r*.73,h*.95),a);
       }
-      const n=lite?10:distance<36**2?50:distance<54**2?22:10;
+      const n=sparse?3:lite?10:distance<36**2?50:distance<54**2?22:10;
       for(let i=0;i<n;i++){
         const a=i*2.4+random()*.55,t=2*(i+.5)/n-1;
         const spread=r*Math.sqrt(1-t*t)*(1+random()*.2);
-        const w=r*((lite?1.02:.66)+random()*.37);
+        const w=r*((sparse?.34:lite?1.02:.66)+random()*.37);
         shade.copy(color).multiplyScalar(.84+.38*t+random()*.72);
         foliage.put(shade,x+Math.cos(a)*spread,y+Math.sin(a)*spread,z+h*t,
           w,w*(.8+.43*random()),w,Math.acos(t)+random()*.55-.27,0,a+1.57);
       }
     }
+    grass.finish();
     branch.finish();
     foliage.finish();
+  }
+  draw.season=index=>{
+    season=index;
+    last.x=Infinity;
+    grass.season(index);
+    overview?.(index);
+    scene.userData.bankPlants?.(index);
   };
+  return draw;
 }

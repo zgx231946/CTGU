@@ -7,11 +7,18 @@ import { cockpit } from './cockpit.js';
 import { launchers } from './launchers.js';
 import { lite } from './quality.js';
 import { sunlight } from './dusk.js';
+import { environment } from './environment.js';
 
 import { character, names, portraits } from './characters.js';
 
 const $ = id => document.getElementById(id);
 const icons={
+  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
+  moon:'M20.8 14.4A9 9 0 0 1 9.6 3.2a9 9 0 1 0 11.2 11.2Z',
+  cloud:'M7 19a5 5 0 0 1-1-9.9A6.4 6.4 0 0 1 18.5 11a4 4 0 1 1-.5 8Z',
+  rain:'M5 14a4 4 0 0 1 1-7.8A6.4 6.4 0 0 1 18 8a3.4 3.4 0 0 1 1 6M9 14l-2 5m7-5-3 8m7-5-1 3',
+  snow:'M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4.7-.5L6 5M18 19l-1.7-4.5L21 14M6 19l1.7-4.5L3 14M18 5l-1.7 4.5L21 10',
+  check:'M5 12l4 4L19 6',pause:'M8 5v14M16 5v14',
   car:'M3 16V9l3-5h12l3 5v7H3ZM3 10h18M6 13h2m8 0h2M5 16v3h2v-3m10 0v3h2v-3',
   burst:'M12 2v4m0 12v4M2 12h4m12 0h4M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM12 11v2',
   play:'M6 4l13 8-13 8z',skip:'M4 5l11 7-11 7zM19 5v14',
@@ -72,7 +79,7 @@ controls.rotateSpeed=.67;
 controls.minDistance=24;
 controls.maxDistance=5100;
 const keys=new Set();
-let renderer, campus, room, indoors=false, walking=false, index=0, stop=0, yaw=0, pitch=0;
+let renderer, campus, room, climate, indoors=false, walking=false, index=0, stop=0, yaw=0, pitch=0;
 let flying=null, drag=null, dirty=true, shadowCenter=null, showTags=true;
 let byWater=false,waterFrame=0;
 const player=new T.Vector3(), models=names.map((_,i)=>character(i));
@@ -596,8 +603,7 @@ function render(){
     const size=clamp(dist*1.05,walking?58:110,2350);
     campus.fog.near=walking?(lite?camera.far*.32:ride?.spec.air?170:65):dist*.94;
     campus.fog.far=walking?(lite?camera.far-4:ride?.spec.air?710:380):dist*2.7+155;
-    campus.background.setHex(walking?0xb98c9b:0xdceae6);
-    campus.fog.color.setHex(walking?0xc58f9e:0xe1eeec);
+    climate.draw(walking,last);
     campus.userData.sky.visible=walking;
     campus.userData.outskirts.visible=!!ride?.spec.air;
     if(walking){
@@ -751,6 +757,7 @@ function frame(t) {
       }
     }
   }
+  if(!paused&&climate.tick(t,walking&&!indoors,reduceMotion.matches))dirty=true;
   if(dirty&&!paused)adaptResolution(t);
   else previousDraw=0;
   if(!indoors&&!paused&&(dirty||t-trafficFrame>=(walking?16:33))){
@@ -795,7 +802,7 @@ function showDialog(id){
   $(id).showModal();
 }
 window.addEventListener('keydown',e=>{
-  if(document.querySelector('dialog[open]'))return;
+  if(document.querySelector('dialog[open]')||$('environment').matches(':popover-open'))return;
   if(intro){
     if(['Escape','Space','Enter'].includes(e.code)){e.preventDefault();finishFilm();}
     return;
@@ -883,6 +890,10 @@ async function start(){
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
   [campus,room]=await Promise.all([loadScene(false),loadScene(true)]);
+  climate=environment(campus,room,svg,()=>{
+    dirty=true;
+    shadowCenter=null;
+  });
   effects=launchers(campus);
   setupGarage();
   portraits(renderer,models).forEach((src,i)=>{

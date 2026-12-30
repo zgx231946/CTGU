@@ -60,6 +60,7 @@ function sign(chinese,english){
 
 export function boulevard(scene,items){
   const root=new T.Group(),{part}=workshop(root);
+  const warm=new T.Color(0xfff6cc);
   const lamp=new T.MeshBasicMaterial({color:0xfff6cc});
   const halo=glow(0xffb053,.93),pool=glow(0xffb466,.42);
   const backing=new T.MeshLambertMaterial({color:0x293945});
@@ -91,4 +92,13 @@ export function boulevard(scene,items){
   }
   combine(root);
   scene.add(root);
+  return (strength,wet)=>{
+    lamp.color.setHex(0x84888b).lerp(warm,strength);
+    halo.opacity=.93*strength;
+    pool.opacity=strength*(.33+.18*wet);
+    beam.opacity=.13+.74*strength;
+    tail.opacity=.32+.47*strength;
+    headlights.opacity=.49*strength;
+    reflection.opacity=(.08+.47*wet)*(.22+.78*strength);
+  };
 }

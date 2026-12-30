@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { skyLight } from './dusk.js';
 import { workshop, combine, ink, steel, rubber, alloy, gold, red, ball } from './coachwork.js';
 import { windshield } from './windshield.js';
 import { roadDash, flightDeck, armor, helm } from './dashboards.js';
@@ -121,12 +122,14 @@ export function cockpit(spec){
   sunlight.position.set(-2,4,-1);
   scene.add(sunlight,new T.HemisphereLight(0xfff1ef,0x939ec3,1.65));
   workshop(scene).part(rubber,0,-.85,0,2.45,.12,2.4);
-  windshield(scene,spec);
+  const glass=windshield(scene,spec);
   const update=spec.air?flightDeck(scene):spec.boat?helm(scene,spec):
     spec.name==='坦克'?armor(scene):roadDash(scene,spec);
   combine(scene);
   const steer=controls(scene,spec);
   return (renderer,camera,look,pitch,steering,speed,height,time)=>{
+    glass(skyLight.wetness.value);
+    sunlight.intensity=2.2*skyLight.daylight.value*(1-.72*skyLight.clouds.value);
     update(speed,height,time);
     steer(steering);
     // Keep both grips in frame even with a narrow portrait viewport.

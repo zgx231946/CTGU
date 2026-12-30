@@ -24,10 +24,31 @@
     <button id="interior"><i data-icon="door"></i>图书馆</button>
   </nav>
   <div class="actions">
+    <button id="climate" class="panel" popovertarget="environment" title="四季、天气与时间" aria-label="四季、天气与时间">
+      <i data-icon="cloud"></i><span id="seasonLabel"></span><time></time>
+    </button>
     <button id="replay" class="panel" title="重播校园巡游" aria-label="重播校园巡游"><i data-icon="play"></i></button>
     <button id="tags" class="panel" title="显示或隐藏地标" aria-label="显示或隐藏地标" aria-pressed="true"><i data-icon="tag"></i></button>
     <button id="help" class="panel" title="操作说明" aria-label="操作说明"><i data-icon="help"></i></button>
     <button id="screen" class="panel" title="切换全屏" aria-label="切换全屏"><i data-icon="expand"></i></button>
+  </div>
+  <div id="environment" popover class="panel" role="group" aria-label="四季、天气与时间">
+    <div class="env-row"><b>四季与天气</b><button popovertarget="environment" popovertargetaction="hide" aria-label="关闭环境面板"><i data-icon="close"></i></button></div>
+    <div id="seasons" class="env-options" role="group" aria-label="季节">
+      <button>春天</button><button>夏天</button><button>秋天</button><button>冬天</button>
+    </div>
+    <div class="env-row">天气<button id="seasonWeather" title="恢复当前季节的默认天气"><i data-icon="check"></i>季节默认</button></div>
+    <div id="weather" class="env-options" role="group" aria-label="天气">
+      <button data-weather="sun"><i data-icon="sun"></i>晴天</button>
+      <button data-weather="cloud"><i data-icon="cloud"></i>多云</button>
+      <button data-weather="rain"><i data-icon="rain"></i>雨天</button>
+      <button data-weather="snow"><i data-icon="snow"></i>雪天</button>
+    </div>
+    <div class="env-row"><time id="clock"></time><button id="cycle" aria-pressed="false" title="4 分钟走完一天"><i data-icon="play"></i><span>自动昼夜</span></button></div>
+    <input id="dayTime" type="range" aria-label="时间" min="0" max="1439">
+    <div id="moments" role="group" aria-label="时段">
+      <button>清晨</button><button>正午</button><button>黄昏</button><button>深夜</button>
+    </div>
   </div>
   <aside>
     <button class="panel" id="compass" title="朝北" aria-label="朝北">
@@ -97,6 +118,8 @@
     <h2>漫游指南</h2>
     <h3>户外与图书馆</h3>
     <p>拖动环顾，用 WASD、方向键或触屏方向键移动。按住 Shift 快跑。点击左下角头像换角色，按 V 或点击视角按钮切换第一、第三人称。</p>
+    <h3>四季与昼夜</h3>
+    <p>点击右上角天气图标，切换季节会自动搭配天气，也可以单独选择晴天、多云、雨天或雪天。拖动时间条或选择时段可定格光照，开启自动昼夜后每 4 分钟循环一天。</p>
     <h3>探索地点</h3>
     <p>户外按 G 选择载具与趣味武器。W/S 前进或倒退，A/D 转向，飞机 R/F 升降。拖动环顾，空格或点击发射。按 X 退出载具。命中外墙和树木可打开缺口，点击“复原校园”恢复。</p>
     <p>靠近地标时按 E 或点击提示，可查看介绍、进入图书馆或返回室外。按 Esc 离开室内。点击地图标记或下方缩略图可快速换地点。</p>
