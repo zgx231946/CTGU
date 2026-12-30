@@ -18,14 +18,17 @@ export function launchers(scene){
   scene.add(gun);
   let cooldown=0;
 
-  function place(mode,player,camera,ride,avatar){
+  function place(mode,player,camera,ride,avatar,first){
     gun.visible=!!mode;
     if(!mode)return;
     tank.material=mode===1?blue:yellow;
     gun.quaternion.copy(camera.quaternion);
     const close=ride?!ride.root.visible:!avatar;
     gun.scale.setScalar(close?.54:ride?1.7:1);
-    if(close){
+    if(ride&&first){
+      // Mount above the dashboard so the driver's hands stay visible.
+      gun.position.set(.22,-.105,-.56).applyQuaternion(camera.quaternion).add(camera.position);
+    }else if(close){
       gun.position.set(.22,-.16,-.46).applyQuaternion(camera.quaternion).add(camera.position);
     }else{
       gun.position.copy(player);

@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadScene } from './scene.js';
 import { drawRadar } from './radar.js';
 import { fleet, vehicle } from './rides.js';
+import { cockpit } from './cockpit.js';
 import { launchers } from './launchers.js';
 import { lite } from './quality.js';
 import { sunlight } from './dusk.js';
@@ -79,6 +80,7 @@ let selected=0, first=false, heading=0, phase=0, intro=null, action=null;
 let outdoors=null, sprint=0;
 const vehicles=fleet.map(vehicle);
 let ride=null, speed=0, returnPoint=null, weapon=0, effects, pendingRide, pendingWeapon;
+let cabin, steering=0;
 const chasePitch=-.19;
 const roadPitch=-.115;
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -123,10 +125,12 @@ function resetInput(){
   drag=null;
   for(const b of document.querySelectorAll('[data-key]'))b.classList.remove('down');
   speed=0;
+  steering=0;
 }
 
 function display() {
   document.body.classList.toggle('riding',!!ride);
+  document.body.classList.toggle('cockpit',!!ride&&first);
   document.body.classList.toggle('airborne',!!ride?.spec.air);
   document.body.classList.toggle('armed',walking&&!indoors&&!!weapon);
   $('garage').querySelector('span').textContent=ride?.spec.name||'载具与武器';
@@ -245,8 +249,10 @@ function resumeOutside(){
 }
 function togglePOV(){
   first=!first;
-  const angle=ride&&!ride.spec.air&&!ride.spec.boat?roadPitch:chasePitch;
-  pitch=clamp(pitch+(first ? -angle : angle),-.85,.85);
+  if(ride){
+    yaw=heading;
+    pitch=first?0:ridePitch(ride.spec);
+  }else pitch=clamp(pitch+(first ? -chasePitch : chasePitch),-.85,.85);
   setLens(walkFov(),camera.near,camera.far);
   display();
 }
@@ -307,6 +313,10 @@ function openGarage(){
   showDialog('equipment');
 }
 
+function ridePitch({air,boat}){
+  return air?-.42:boat?-.26:roadPitch;
+}
+
 function board(next){
   resetInput();
   if(!ride)returnPoint=snapshot();
@@ -319,7 +329,7 @@ function board(next){
   else if(boat)player.set(-266,154,.132);
   else player.copy(campus.userData.traffic.startPoint());
   heading=yaw=air?0:boat?.13:.034;
-  pitch=air?-.42:boat?-.26:roadPitch;
+  pitch=ridePitch(ride.spec);
   first=false;
   setLens(walkFov(),.07,air?760:400);
   display();
@@ -343,7 +353,9 @@ function leaveRide(){
 
 function drive(dt,throttle,steer){
   const {air,boat,turn,speed:max}=ride.spec;
-  if(!air&&!boat&&!throttle&&!steer&&!speed)return;
+  if(!air&&!boat&&!throttle&&!steer&&!speed&&!steering)return;
+  steering=T.MathUtils.damp(steering,steer,12,dt);
+  if(Math.abs(steering)<.001)steering=0;
   const terrain=campus.userData.terrain;
   const delta=steer*turn*dt;
   heading+=delta;
@@ -562,7 +574,7 @@ function follow(){
 
 function render(){
   if(walking)follow();
-  effects.place(walking&&!indoors?weapon:0,player,camera,ride,models[selected].root.visible);
+  effects.place(walking&&!indoors?weapon:0,player,camera,ride,models[selected].root.visible,first);
   if(!indoors){
     const center=walking?player:controls.target;
     const dist=camera.position.distanceTo(center);
@@ -607,6 +619,10 @@ function render(){
   }
   $('needle').style.transform=`rotate(${-yaw}rad)`;
   renderer.render(indoors?room:campus,camera);
+  if(ride&&first){
+    cabin??=cockpit();
+    cabin(renderer,camera,ride.spec,heading-yaw,pitch,steering,speed);
+  }
   layoutMarkers(camera.position.distanceTo(controls.target));
   dirty=false;
 }

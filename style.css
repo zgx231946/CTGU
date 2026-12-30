@@ -324,3 +324,13 @@ kbd{font:600 12px/20px "Segoe UI";display:inline-block;min-width:21px;border-rad
 @media(max-width:370px){.walking .actions #screen{display:none}}
 #restore{display:none}
 .walking:not(.inside):not(.intro) #restore{display:flex;position:fixed;left:var(--edge);top:calc(var(--edge) + 101px);padding:8px 12px;background:var(--hud);color:var(--gold);font-size:13px}
+/* Keep the lower corners clear for the driver's hands on narrow screens. */
+@media(max-aspect-ratio:3/2) and (min-height:471px){
+ .cockpit #player #openMap{position:fixed;left:var(--edge);top:calc(var(--edge) + 98px);width:min(32vw,164px);background:var(--hud)}
+ .cockpit:has(#restore:not([hidden])) #player #openMap{top:calc(var(--edge) + 140px)}
+ .cockpit:not(.intro) #location{top:calc(var(--edge) + 155px);bottom:auto}
+ .cockpit #altitude{top:40%;bottom:auto}
+ @media(any-pointer:coarse),(max-width:760px){
+  .cockpit #fire{top:calc(var(--edge) + 150px);bottom:auto}
+ }
+}
