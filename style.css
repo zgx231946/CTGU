@@ -187,7 +187,7 @@ h3{font-size:15px;color:var(--green);margin:19px 0 5px}
  section,.walking #walk{bottom:10px}
  section{width:163px;padding:10px}
  h1{font-size:20px;margin:0}
- #go{margin-top:6px;height:32px}
+ #go{margin-top:6px;height:32px;padding:0 7px;gap:4px;font-size:13px;white-space:nowrap}
 }
 /* Opening tour */
 #film,#player,#location,#interact,.walking #info,.walking:not(.inside) footer{display:none}
@@ -362,7 +362,7 @@ kbd{font:600 12px/20px "Segoe UI";display:inline-block;min-width:21px;border-rad
 #equipment :is(#fleet,#weapons) [aria-pressed=true] span,#apply{background:var(--gold);color:#17191c}
 #equipment #hint{font-size:13px;min-height:3em;line-height:1.55;margin:0 0 9px}
 #apply{width:100%;padding:10px;font-weight:700}
-@media(min-width:640px) and (max-height:540px){
+@media(min-width:550px) and (max-height:540px){
   #equipment[open]{width:min(820px,96vw);display:grid;grid-template-columns:1fr 1fr;column-gap:14px;padding:10px 14px}
   #equipment h2,#equipment h3{margin:0;font-size:18px;align-self:center}
   #equipment .dismiss{top:6px;right:8px}
@@ -372,6 +372,13 @@ kbd{font:600 12px/20px "Segoe UI";display:inline-block;min-width:21px;border-rad
   #weapons img,#weapons svg{height:clamp(26px,10dvh,42px)}
   #equipment #hint{align-self:center}
   #apply{align-self:end;margin-bottom:9px}
+  @media(max-height:350px){
+    #equipment[open]{padding:6px 10px}
+    #fleet,#weapons{margin:6px 0;gap:4px}
+    #fleet img{height:13dvh}
+    #equipment #hint{font-size:12px;line-height:1.35;margin-bottom:4px}
+    #apply{padding:7px;margin-bottom:6px}
+  }
 }
 .riding:not(.intro) #drive,.armed:not(.intro) #fire,.airborne:not(.intro) #altitude{
   position:fixed;display:flex;align-items:center;gap:8px;font-size:14px;background:var(--hud);color:white

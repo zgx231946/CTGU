@@ -882,11 +882,13 @@ $('tags').onclick=()=>{
   $('tags').setAttribute('aria-pressed',String(showTags));
   layoutMarkers(camera.position.distanceTo(controls.target));
 };
+// Fullscreen the host so the rotated mobile viewport stays in place.
+const host=window.frameElement?.id==='landscape'?parent.document:document;
 $('screen').onclick=async()=>{
-  if(document.fullscreenElement)await document.exitFullscreen();
-  else await document.documentElement.requestFullscreen();
+  if(host.fullscreenElement)await host.exitFullscreen();
+  else await host.documentElement.requestFullscreen();
 };
-if(!document.fullscreenEnabled)$('screen').hidden=true;
+if(!host.fullscreenEnabled)$('screen').hidden=true;
 $('help').onclick=()=>showDialog('guide');
 for(const dialog of document.querySelectorAll('dialog')){
   dialog.querySelector('button').onclick=()=>dialog.close();
