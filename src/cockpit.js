@@ -1,42 +1,7 @@
 import * as T from 'three';
 import { workshop, combine, ink, steel, rubber, alloy, gold, red, ball } from './coachwork.js';
-
-function instruments(panel){
-  const face=document.createElement('canvas');
-  face.width=640;
-  face.height=200;
-  const ctx=face.getContext('2d'),map=new T.CanvasTexture(face);
-  map.colorSpace=T.SRGBColorSpace;
-  const display=new T.Mesh(new T.PlaneGeometry(.307,.096),new T.MeshBasicMaterial({map}));
-  display.position.set(0,-.207,-.694);
-  panel.add(display);
-  let last;
-  return (spec,speed)=>{
-    const value=Math.round(Math.abs(speed)*3.6),gear=speed<0?'R':speed>0?'D':'N';
-    const key=spec.name+gear+value;
-    if(key===last)return;
-    last=key;
-    ctx.fillStyle='#090e19';
-    ctx.fillRect(0,0,640,200);
-    ctx.textAlign='center';
-    for(let i=0;i<32;i++){
-      ctx.fillStyle=i>Math.abs(speed)/spec.speed*31?'#243346':i>25?'#ff603b':'#4ceaff';
-      ctx.fillRect(18+i*19,12,15,13);
-    }
-    ctx.fillStyle='#f4fbff';
-    ctx.font='italic 900 102px Arial';
-    ctx.fillText(value,316,126);
-    ctx.font='bold 26px Arial';
-    ctx.fillStyle='#74dcff';
-    ctx.fillText('KM/H',320,167);
-    ctx.fillStyle='#ffc644';
-    ctx.font='bold 64px Arial';
-    ctx.fillText(gear,138,123);
-    ctx.font='italic 900 32px Arial';
-    ctx.fillText('CTGU',504,108);
-    map.needsUpdate=true;
-  };
-}
+import { windshield } from './windshield.js';
+import { roadDash, flightDeck, armor, helm } from './dashboards.js';
 
 // The fingers curl around the far side of the rim, the thumb rests on its inner edge.
 function glove(wheel,side){
@@ -81,81 +46,89 @@ function sleeve(scene){
   return arm;
 }
 
-export function cockpit(){
-  // Driver coordinates: +X right, +Y up, -Z forward. Keep the interior out of
-  // world reflections, terrain clipping and the exterior vehicle previews.
-  const scene=new T.Scene(),eye=new T.PerspectiveCamera(69,1,.025,4);
-  const sunlight=new T.DirectionalLight(0xffdbb7,2.2);
-  sunlight.position.set(-2,4,-1);
-  scene.add(sunlight,new T.HemisphereLight(0xfff1ef,0x939ec3,1.65));
-  const paint=new T.MeshPhongMaterial({shininess:40});
-  const {part,soft,trim}=workshop(scene);
-  soft(ink,0,-.55,-1.02,2.4,.61,.49,.075);
-  soft(paint,0,-.35,-1.48,2.2,.13,.72,.06);
-  part(rubber,0,-.85,0,2.45,.12,2.4);
-  soft(steel,0,-.245,-.76,.39,.207,.105,.043);
-  soft(rubber,0,-.245,-.741,.376,.196,.092,.04);
-  const updateDisplay=instruments(scene);
+function controls(group,spec){
+  const {part,soft,trim}=workshop(group);
+  const wheel=new T.Group(),arms=[];
+  group.add(wheel);
+  const tank=spec.name==='坦克',race=spec.name==='赛车';
+  wheel.position.set(0,race?-.262:-.284,race?-.64:-.59);
+  wheel.rotation.x=-.24;
   for(const s of [-1,1]){
-    trim(ink,.061,[[s*.87,-.29,-.96],[s*.77,.05,-.67],[s*.69,.42,-.32]]);
-    trim(steel,.012,[[s*.81,-.29,-.96],[s*.71,.05,-.67],[s*.63,.42,-.32]]);
-    for(let j=0;j<4;j++)part(rubber,s*.53,-.244,-1.07+j*.027,.46,.004,.016);
-    soft(paint,s*.72,-.334,-.762,.95,.019,.044);
-    soft(rubber,s*.462,-.41,-.758,.29,.081,.048);
-    for(let j=0;j<3;j++)part(steel,s*.462,-.389-j*.021,-.731,.27,.006,.009);
-    soft(ink,s*.82,-.62,-.08,.19,.75,1.53);
-    soft(paint,s*.725,-.334,-.078,.016,.016,1.49);
-    soft(steel,s*.717,-.409,-.39,.028,.036,.19,.013);
+    const grip=tank?new T.Group():wheel;
+    if(tank){
+      wheel.add(grip);
+      trim(steel,.014,[[s*.223,-.383,-.106],[s*.205,-.09,0],[s*.185,0,0]],grip);
+      soft(rubber,s*.176,.042,0,.042,.181,.048,.02,grip).rotation.z=s*.32;
+      part(red,s*.149,.135,0,.026,.02,.029,ball,grip);
+    }else if(spec.air){
+      trim(ink,.023,[[0,-.05,0],[s*.125,-.043,0],[s*.185,.017,0],[s*.159,.118,0]],wheel);
+      soft(steel,s*.155,.119,.003,.072,.058,.053,.015,wheel);
+      part(s===1?gold:red,s*.15,.129,.035,.023,.023,.019,ball,wheel);
+    }else if(race){
+      trim(rubber,.023,[[0,-.126,0],[s*.115,-.126,0],[s*.185,-.04,0],[s*.17,.075,0],[s*.109,.15,0],[s*.044,.18,0],[0,.185,0]],wheel);
+      soft(ink,s*.119,0,0,.158,.064,.036,.013,wheel);
+      for(let i=0;i<3;i++)part([gold,red,alloy][i],s*(.083+i*.028),0,.023,.021,.021,.013,ball,wheel);
+    }else if(!spec.boat){
+      soft(steel,s*.113,-.014,0,.15,.046,.029,.012,wheel).rotation.z=s*.14;
+      soft(alloy,s*.113,-.03,.014,.144,.007,.012,.003,wheel).rotation.z=s*.14;
+    }
+    arms.push({grip,arm:sleeve(group),wrist:glove(grip,s),elbow:new T.Vector3(s*.342,-.61,-.16),side:s});
   }
-  combine(scene);
-
-  const column=new T.Group(),wheel=new T.Group();
-  column.position.set(0,-.284,-.59);
-  column.rotation.x=-.24;
-  column.add(wheel);
-  scene.add(column);
-  const rim=new T.Group();
-  wheel.add(rim);
-  part(rubber,0,0,0,1,1,1,new T.TorusGeometry(.185,.021,16,80),rim);
-  const stripe=part(gold,0,0,0,1,1,1,new T.TorusGeometry(.185,.022,16,6,.105),rim);
-  stripe.rotation.z=Math.PI/2-.0525;
-  for(let i=0;i<72;i++){
-    const a=i*Math.PI/36;
-    part(steel,.173*Math.cos(a),.173*Math.sin(a),.017,.003,.009,.002,undefined,rim).rotation.z=a+.42;
+  if(!tank){
+    if(!spec.air&&!race){
+      part(spec.boat?0x87452a:rubber,0,0,0,1,1,1,new T.TorusGeometry(.185,.021,16,80),wheel);
+      if(spec.boat){
+        for(let i=0;i<5;i++){
+          const a=i*Math.PI*.4;
+          part(alloy,.102*Math.sin(a),-.102*Math.cos(a),0,.025,.172,.022,undefined,wheel).rotation.z=a;
+        }
+      }else soft(alloy,0,-.116,0,.055,.13,.022,.01,wheel);
+    }
+    if(race){
+      part(gold,0,.185,0,.022,.048,.046,undefined,wheel);
+      soft(steel,0,-.099,0,.043,.088,.022,.009,wheel);
+    }
+    const r=spec.boat?.049:spec.air?.055:.073,y=spec.air?-.035:0;
+    const hub=new T.CylinderGeometry(r,r,.048,48).rotateX(Math.PI/2);
+    part(spec.boat?alloy:ink,0,y,.006,1,1,1,hub,wheel);
+    part(spec.boat?ink:alloy,0,y,.031,1,1,1,new T.TorusGeometry(r*.7,.003,6,44),wheel);
+    for(let i=-1;i<=1;i++)part(spec.boat?ink:gold,i*.013,y,.032,.008,.029,.004,undefined,wheel).rotation.z=-.42;
+    combine(wheel);
   }
-  combine(rim);
-  const yoke=new T.Group();
-  wheel.add(yoke);
-  const arms=[];
-  for(const s of [-1,1]){
-    trim(rubber,.021,[[s*.15,-.105,0],[s*.185,0,0],[s*.17,.075,0],[s*.137,.124,0]],yoke);
-    soft(ink,s*.116,0,0,.143,.051,.036,.015,wheel);
-    soft(alloy,s*.11,-.021,.014,.115,.009,.012,.004,wheel);
-    for(let i=0;i<3;i++)part(i===2?paint:steel,s*(.09+i*.023),.004,.019,.016,.014,.006,undefined,wheel);
-    arms.push({arm:sleeve(scene),wrist:glove(wheel,s),elbow:new T.Vector3(s*.342,-.61,-.16)});
-  }
-  soft(steel,0,-.116,0,.046,.13,.024,.012,rim);
-  const disk=new T.CylinderGeometry(.074,.074,.048,48).rotateX(Math.PI/2);
-  part(ink,0,0,.006,1,1,1,disk,wheel);
-  part(alloy,0,0,.031,1,1,1,new T.TorusGeometry(.044,.002,6,48),wheel);
-  for(let i=-1;i<=1;i++)part(gold,i*.016,0,.032,.01,.036,.003,undefined,wheel).rotation.z=-.42;
-  combine(wheel);
-
   const up=new T.Vector3(0,1,0),axis=new T.Vector3();
-  return (renderer,camera,spec,look,pitch,steering,speed)=>{
-    const tank=spec.name==='坦克';
-    paint.color.setHex(spec.air?gold:spec.boat?0xa66232:tank?0x637453:spec.name==='赛车'?red:0x1164a3);
-    yoke.visible=spec.air||tank;
-    rim.visible=!yoke.visible;
-    updateDisplay(spec,speed);
-    wheel.rotation.z=-steering*.48;
-    wheel.updateWorldMatrix(true,false);
-    for(const {arm,wrist,elbow} of arms){
-      arm.position.copy(wrist).applyMatrix4(wheel.matrixWorld);
+  return steering=>{
+    if(!tank)wheel.rotation.z=-steering*.48;
+    for(const {arm,grip,wrist,elbow,side} of arms){
+      if(tank){
+        const travel=side*steering*.09;
+        grip.position.z=travel;
+        grip.rotation.x=travel/.383;
+      }
+      grip.updateWorldMatrix(true,false);
+      arm.position.copy(wrist).applyMatrix4(grip.matrixWorld);
       axis.subVectors(arm.position,elbow);
       arm.scale.y=axis.length();
       arm.quaternion.setFromUnitVectors(up,axis.normalize());
     }
+  };
+}
+
+export function cockpit(spec){
+  // Driver coordinates: +X right, +Y up, -Z forward. Keep the interior out of
+  // world reflections, terrain clipping and the exterior vehicle previews.
+  const scene=new T.Scene(),eye=new T.PerspectiveCamera(69,1,.025,5);
+  const sunlight=new T.DirectionalLight(0xffdbb7,2.2);
+  sunlight.position.set(-2,4,-1);
+  scene.add(sunlight,new T.HemisphereLight(0xfff1ef,0x939ec3,1.65));
+  workshop(scene).part(rubber,0,-.85,0,2.45,.12,2.4);
+  windshield(scene,spec);
+  const update=spec.air?flightDeck(scene):spec.boat?helm(scene,spec):
+    spec.name==='坦克'?armor(scene):roadDash(scene,spec);
+  combine(scene);
+  const steer=controls(scene,spec);
+  return (renderer,camera,look,pitch,steering,speed,height,time)=>{
+    update(speed,height,time);
+    steer(steering);
     // Keep both grips in frame even with a narrow portrait viewport.
     eye.aspect=camera.aspect;
     eye.fov=Math.max(camera.fov,T.MathUtils.radToDeg(2*Math.atan(.64/eye.aspect)));

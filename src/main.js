@@ -80,7 +80,7 @@ let selected=0, first=false, heading=0, phase=0, intro=null, action=null;
 let outdoors=null, sprint=0;
 const vehicles=fleet.map(vehicle);
 let ride=null, speed=0, returnPoint=null, weapon=0, effects, pendingRide, pendingWeapon;
-let cabin, steering=0;
+let steering=0;
 const chasePitch=-.19;
 const roadPitch=-.115;
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -620,8 +620,8 @@ function render(){
   $('needle').style.transform=`rotate(${-yaw}rad)`;
   renderer.render(indoors?room:campus,camera);
   if(ride&&first){
-    cabin??=cockpit();
-    cabin(renderer,camera,ride.spec,heading-yaw,pitch,steering,speed);
+    ride.cabin??=cockpit(ride.spec);
+    ride.cabin(renderer,camera,heading-yaw,pitch,steering,speed,player.z,last/1000);
   }
   layoutMarkers(camera.position.distanceTo(controls.target));
   dirty=false;
