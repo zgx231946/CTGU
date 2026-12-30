@@ -20,7 +20,7 @@ const falloff=paint(128,128,ctx=>{
   ctx.fillStyle=g;
   ctx.fillRect(0,0,128,128);
 });
-function glow(color,opacity){
+export function glow(color,opacity){
   return new T.MeshBasicMaterial({map:falloff,color,opacity,transparent:true,forceSinglePass:true,
     depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,fog:false});
 }

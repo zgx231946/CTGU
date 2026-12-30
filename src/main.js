@@ -141,7 +141,7 @@ function display() {
   document.body.classList.toggle('airborne',!!ride?.spec.air);
   document.body.classList.toggle('armed',walking&&!indoors&&!!weapon);
   $('garage').querySelector('span').textContent=ride?.spec.name||'载具与武器';
-  $('fire').querySelector('span').textContent=$('weapons').children[weapon].textContent;
+  $('fire').querySelector('span').textContent=effects.weapons[weapon].name;
   $('exitRide').textContent=ride?.spec.air?'结束飞行':ride?.spec.boat?'上岸':'下车';
   document.body.classList.toggle('inside',indoors);
   document.body.classList.toggle('walking',walking);
@@ -280,8 +280,11 @@ function setupGarage(){
     b.onclick=()=>{pendingRide=i;highlight()};
     $('fleet').append(b);
   });
-  for(const [i,b] of [...$('weapons').children].entries()){
+  for(const [i,{name,image}] of effects.weapons.entries()){
+    const b=document.createElement('button');
+    b.innerHTML=(image?`<img alt="" src="${image}">`:svg('close'))+`<span>${name}</span>`;
     b.onclick=()=>{pendingWeapon=i;highlight()};
+    $('weapons').append(b);
   }
   $('garage').onclick=openGarage;
   $('exitRide').onclick=leaveRide;
@@ -294,10 +297,11 @@ function setupGarage(){
   $('apply').onclick=()=>{
     $('equipment').close();
     effects.clear();
-    if(!weapon&&pendingWeapon&&!pendingRide)pitch=.24;
+    const equip=!weapon&&pendingWeapon;
     weapon=pendingWeapon;
     if(!pendingRide)leaveRide();
     else if(ride!==vehicles[pendingRide-1])board(vehicles[pendingRide-1]);
+    if(equip&&!ride)pitch=0;
     display();
   };
 }
@@ -308,8 +312,8 @@ function highlight(){
   }
   const spec=fleet[pendingRide-1];
   $('hint').textContent=(spec?.boat?'从求索溪出发，靠近桥梁请掉头。':spec?.air?
-    '从上空起飞，按 R / F 升降。':spec?'从大学路出发，W / S 加减速，A / D 转向。':'WASD 移动，拖动环顾。')+
-    (pendingWeapon?' 空格发射，击碎外墙和树木，可复原。':'');
+    '从上空起飞，按 R / F 升降。':spec?'大学路出发，W/S 加减速，A/D 转向。':'WASD 移动，拖动环顾。')+
+    (pendingWeapon?` ${effects.weapons[pendingWeapon].hint}。拖动瞄准，空格或点按发射。`:'');
 }
 
 function openGarage(){
@@ -894,7 +898,7 @@ async function start(){
     dirty=true;
     shadowCenter=null;
   });
-  effects=launchers(campus);
+  effects=launchers(campus,renderer);
   setupGarage();
   portraits(renderer,models).forEach((src,i)=>{
     const button=document.createElement('button');

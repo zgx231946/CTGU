@@ -1,102 +1,212 @@
 import * as T from 'three';
+import { arsenal } from './weapons.js';
+import { glow } from './street.js';
+import { workshop, combine, ink, steel, gold, ball } from './coachwork.js';
 
-export function launchers(scene){
-  const {terrain,damage}=scene.userData;
-  const gun=new T.Group(),active=[];
-  const sphere=new T.SphereGeometry(1,14,10),cube=new T.BoxGeometry();
-  const blue=new T.MeshPhongMaterial({color:0x38cdfd,emissive:0x156188,transparent:true,opacity:.72});
-  const yellow=new T.MeshBasicMaterial({color:0xffda43});
-  const rim=new T.MeshPhongMaterial({color:0xff7042});
-  const body=new T.MeshPhongMaterial({color:0xf7ffff});
-  const barrel=new T.Mesh(new T.CylinderGeometry(.09,.135,.5,12).rotateX(Math.PI/2),body);
-  const muzzle=new T.Mesh(new T.TorusGeometry(.105,.04,8,20),rim);
-  muzzle.position.z=-.26;
-  const tank=new T.Mesh(sphere,blue);
-  tank.position.set(0,.11,.07);
-  tank.scale.set(.095,.095,.17);
-  gun.add(barrel,muzzle,tank);
-  scene.add(gun);
-  let cooldown=0;
+function grip(){
+  const hand=new T.Group(),{part}=workshop(hand);
+  part(ink,.024,-.036,-.112,.109,.124,.122,ball);
+  for(let i=0;i<4;i++)part(steel,-.006,.019,-.075-i*.022,.104,.058,.027,ball);
+  part(steel,-.035,-.032,-.091,.039,.112,.05,ball).rotation.x=.36;
+  part(ink,.058,-.139,-.215,.118,.126,.283,ball).rotation.x=-.74;
+  part(gold,.042,-.089,-.159,.114,.118,.022,ball).rotation.x=-.74;
+  combine(hand);
+  return hand;
+}
+
+export function launchers(scene,renderer){
+  const {terrain,damage,traffic}=scene.userData;
+  const weapons=arsenal(renderer),gun=new T.Group(),hand=grip(),active=[];
+  const aim=document.getElementById('aim');
+  const amber=new T.MeshBasicMaterial({color:0xffba36});
+  const hot=new T.MeshBasicMaterial({color:0xfff4bc});
+  const cyan=new T.MeshBasicMaterial({color:0x59fff3});
+  const flame=glow(0xff6120,1),flare=glow(0xffdd78,1),plane=new T.PlaneGeometry();
+  const flash=new T.Mesh(new T.OctahedronGeometry(),hot);
+  const ring=new T.RingGeometry(.9,1,32),beam=new T.BoxGeometry();
+  const sparks=new T.InstancedMesh(new T.OctahedronGeometry(),new T.MeshBasicMaterial(),256);
+  sparks.frustumCulled=false;
+  sparks.count=0;
+  const particle=new T.Object3D(),paint=new T.Color(),debris=[];
+  scene.add(gun,sparks);
+  gun.add(hand,flash);
+  gun.visible=false;
+  let current=0,cooldown=0,kick=0,marker=0;
 
   function place(mode,player,camera,ride,avatar,first){
     gun.visible=!!mode;
     if(!mode)return;
-    tank.material=mode===1?blue:yellow;
-    gun.quaternion.copy(camera.quaternion);
+    const spec=weapons[mode];
+    if(current!==mode){
+      weapons[current].root?.removeFromParent();
+      gun.add(spec.root);
+      current=mode;
+    }
     const close=ride?!ride.root.visible:!avatar;
-    gun.scale.setScalar(close?.54:ride?1.7:1);
-    if(ride&&first){
-      // Mount above the dashboard so the driver's hands stay visible.
-      gun.position.set(.22,-.105,-.56).applyQuaternion(camera.quaternion).add(camera.position);
-    }else if(close){
-      gun.position.set(.22,-.16,-.46).applyQuaternion(camera.quaternion).add(camera.position);
+    hand.visible=close&&!ride;
+    gun.quaternion.copy(camera.quaternion);
+    gun.scale.setScalar(close?.84:ride?1.38:1);
+    if(close){
+      const offset=spec.pistol?.42:.33;
+      gun.position.set(.18,ride&&first?-.11:-.158,-offset).applyQuaternion(camera.quaternion).add(camera.position);
+      gun.rotateY(.153);
+      gun.rotateX(.059);
     }else{
       gun.position.copy(player);
-      gun.position.z+=ride?ride.spec.eye+.63:.69;
-      gun.translateX(.54);
+      gun.position.z+=ride?ride.spec.eye+.63:.75;
+      gun.translateX(.5);
       gun.translateZ(ride?-.26:-.35);
     }
+    gun.translateZ(kick*.054);
+    gun.rotateX(kick*.078-Math.PI/2);
+    flash.visible=kick>.46;
+    flash.position.set(0,spec.muzzle+.08,0);
+    flash.scale.set(.07,.19,.07).multiplyScalar(kick);
   }
-  function fire(camera,mode){
-    if(!mode||cooldown>0)return;
-    cooldown=mode===1?.25:.64;
-    const dir=camera.getWorldDirection(new T.Vector3()),origin=camera.position;
-    const reach=terrain.trace(origin,dir,110).distance;
-    const hit=damage.aim(origin,dir,reach+.08);
-    const end=hit||origin.clone().addScaledVector(dir,reach);
-    const start=gun.localToWorld(new T.Vector3(0,0,-.33));
-    const orb=new T.Mesh(mode===1?sphere:star,mode===1?blue:yellow);
-    orb.scale.setScalar(mode===1?.19:.36);
-    orb.position.copy(start);
-    scene.add(orb);
-    active.push({orb,start,end,mode,hit,t:0,duration:Math.max(.13,start.distanceTo(end)/(mode===1?34:70))});
+
+  function effect(mesh,duration,animate){
+    scene.add(mesh);
+    active.push({mesh,duration,animate,age:0});
   }
-  const star=new T.OctahedronGeometry();
-  function burst(shot){
-    const {hit,end,mode}=shot;
-    if(hit){
-      damage.breakAt(hit,mode===1?2.3:4.8);
-      damage.changed=true;
-      document.getElementById('restore').hidden=false;
+  function spark(point,color,size,speed){
+    const velocity=new T.Vector3().randomDirection().multiplyScalar(speed);
+    velocity.z+=speed*.38;
+    debris.push({position:point.clone(),velocity,color,size,life:.28+Math.random()*.34});
+  }
+  function openWall(point,radius){
+    damage.breakAt(point,radius);
+    damage.changed=true;
+    document.getElementById('restore').hidden=false;
+  }
+  function impact(point,npc,weapon,camera){
+    const blast=weapon.rocket;
+    if(npc)npc.flash=1;
+    if(!marker||npc||aim.dataset.hit!=='npc'){
+      aim.dataset.hit=npc?'npc':'surface';
+      marker=.24;
     }
-    const cloud=new T.Group();
-    cloud.position.copy(end);
-    for(let i=0;i<22;i++){
-      const piece=new T.Mesh(mode===1?sphere:cube,i%3===0?body:mode===1?blue:yellow);
-      const a=i*2.4,r=1+Math.random()*5;
-      piece.userData.velocity=new T.Vector3(Math.cos(a)*r,Math.sin(a)*r,Math.random()*8-2);
-      cloud.add(piece);
-    }
-    scene.add(cloud);
-    active.push({orb:cloud,t:0,duration:.68});
-  }
-  function tick(dt,held,camera,mode){
-    cooldown=Math.max(0,cooldown-dt);
-    if(held)fire(camera,mode);
-    const changed=active.length>0;
-    for(let i=active.length-1;i>=0;i--){
-      const s=active[i],u=(s.t+=dt)/s.duration;
-      if(u>=1){
-        s.orb.removeFromParent();
-        active.splice(i,1);
-        if(s.end)burst(s);
-      }else if(s.end){
-        s.orb.position.lerpVectors(s.start,s.end,u);
-        s.orb.rotation.z+=dt*8;
-      }else for(const piece of s.orb.children){
-        piece.position.copy(piece.userData.velocity).multiplyScalar(s.t);
-        piece.position.z-=6*s.t*s.t;
-        piece.rotation.x+=dt*7;
-        piece.scale.setScalar(.22*(1-u));
+    const halo=new T.Mesh(ring,npc?cyan:amber);
+    halo.position.copy(point).lerp(camera.position,.003);
+    halo.scale.setScalar(.1);
+    effect(halo,blast?.44:.24,u=>{
+      halo.quaternion.copy(camera.quaternion);
+      halo.scale.setScalar((blast?3.3:npc?.8:.48)*Math.sqrt(u));
+    });
+    if(blast){
+      for(let i=0;i<9;i++){
+        const plume=new T.Mesh(plane,i%3?flame:flare);
+        const offset=new T.Vector3(Math.cos(i*2.4),Math.sin(i*2.4),0).applyQuaternion(camera.quaternion);
+        plume.position.copy(point);
+        effect(plume,.46+i*.034,u=>{
+          plume.quaternion.copy(camera.quaternion);
+          plume.position.copy(point).addScaledVector(offset,Math.sqrt(u)*i*.54).lerp(camera.position,.014);
+          plume.position.z+=u*u*3;
+          plume.scale.setScalar((12-i*.64)*Math.sin(Math.PI*Math.sqrt(u)));
+        });
       }
     }
-    return changed;
+    for(let i=0;i<(blast?48:weapon.scatter?7:16);i++){
+      const color=npc?(i%2?0x50fff2:0xe3ffff):[0xff9832,0xffdf81,0x948477,0xfffce1][i%4];
+      spark(point,color,blast?.34:.09,(blast?13:5)*(.3+Math.random()));
+    }
+  }
+
+  function shoot(camera,weapon,start,dir){
+    const origin=camera.position.clone();
+    const reach=terrain.trace(origin,dir,110).distance;
+    const wall=damage.aim(origin,dir,reach+.03);
+    const length=wall?origin.distanceTo(wall):reach;
+    const end=wall||origin.clone().addScaledVector(dir,length);
+    if(weapon.rocket){
+      // Sweep each travelled segment so moving traffic can enter or leave the path.
+      const shell=new T.Mesh(ball,amber);
+      shell.position.copy(start);
+      shell.lookAt(end);
+      shell.scale.set(.19,.19,.58);
+      const delta=new T.Vector3();
+      effect(shell,Math.max(.1,length/48),u=>{
+        const next=start.clone().lerp(end,u);
+        delta.subVectors(next,shell.position);
+        const distance=delta.length();
+        const hit=traffic.aim(shell.position,delta.normalize(),distance);
+        if(hit||u===1){
+          if(hit||wall||reach<110)impact(hit?.point||end,hit?.npc,weapon,camera);
+          if(wall&&!hit)openWall(wall,4.8);
+          return true;
+        }
+        shell.position.copy(next);
+        spark(next,0xffb342,.13,1.2);
+        spark(next,0x998c83,.22,.85);
+      });
+      return;
+    }
+    const hit=traffic.aim(origin,dir,length);
+    const point=hit?.point||end;
+    const trace=new T.Mesh(beam,hot);
+    trace.position.lerpVectors(start,point,.5);
+    trace.lookAt(point);
+    trace.scale.set(.019,.019,start.distanceTo(point));
+    effect(trace,.095,u=>{trace.scale.x=trace.scale.y=.019*(1-u)});
+    if(hit||wall||reach<110)impact(point,hit?.npc,weapon,camera);
+    if(!hit)return wall;
+  }
+
+  function fire(camera,mode){
+    if(!mode||current!==mode||!gun.visible||cooldown>0)return;
+    const weapon=weapons[mode],dir=camera.getWorldDirection(new T.Vector3());
+    const start=gun.localToWorld(new T.Vector3(0,weapon.muzzle,0));
+    cooldown=weapon.delay;
+    kick=1;
+    const wall=shoot(camera,weapon,start,dir);
+    if(!weapon.scatter)return;
+    for(let i=0;i<6;i++){
+      const angle=i*Math.PI/3+Math.random()*.45;
+      const spread=new T.Vector3(.048*Math.cos(angle),.036*Math.sin(angle),-1);
+      shoot(camera,weapon,start,spread.normalize().applyQuaternion(camera.quaternion));
+    }
+    if(wall)openWall(wall,1.2);
+  }
+
+  function tick(dt,held,camera,mode){
+    cooldown=Math.max(0,cooldown-dt);
+    const changed=active.length||sparks.count||debris.length||kick||marker;
+    kick=Math.max(0,kick-dt*7);
+    marker=Math.max(0,marker-dt);
+    if(!marker)delete aim.dataset.hit;
+    for(let i=active.length-1;i>=0;i--){
+      const s=active[i],u=Math.min(1,(s.age+=dt)/s.duration);
+      if(s.animate(u)||u===1){
+        s.mesh.removeFromParent();
+        active.splice(i,1);
+      }
+    }
+    sparks.count=0;
+    for(let i=debris.length-1;i>=0;i--){
+      const p=debris[i];
+      p.life-=dt;
+      if(p.life<=0||sparks.count===sparks.instanceMatrix.count){
+        debris.splice(i,1);
+        continue;
+      }
+      p.velocity.z-=dt*9;
+      p.position.addScaledVector(p.velocity,dt);
+      particle.position.copy(p.position);
+      particle.rotation.set(p.life*9,i*3,p.life*7);
+      particle.scale.set(.65,.65,1.7).multiplyScalar(p.size*Math.min(1,p.life*4));
+      particle.updateMatrix();
+      sparks.setMatrixAt(sparks.count,particle.matrix);
+      sparks.setColorAt(sparks.count++,paint.setHex(p.color));
+    }
+    if(sparks.count)sparks.instanceMatrix.needsUpdate=sparks.instanceColor.needsUpdate=true;
+    if(held)fire(camera,mode);
+    return !!(changed||kick);
   }
   function clear(){
-    for(const shot of active)shot.orb.removeFromParent();
-    active.length=0;
-    cooldown=0;
+    for(const {mesh} of active)mesh.removeFromParent();
+    active.length=debris.length=sparks.count=0;
+    cooldown=kick=marker=0;
+    delete aim.dataset.hit;
     gun.visible=false;
   }
-  return {place,fire,tick,clear};
+  return {weapons,place,fire,tick,clear};
 }

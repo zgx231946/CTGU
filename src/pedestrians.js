@@ -9,26 +9,30 @@ export function pedestrians(scene,paths){
     return Array.from({length:12},(_,i)=>({
       path,length,d:(i+.55+side*.12)*length/12,pace:1.17+.11*(i%4),
       shirt:[0x76a6c6,0xffe6ce,0xd35739,0x6477a8,0xf2b73e][(i+side)%5],
-      scale:.94+.035*(i%3)
+      scale:.94+.035*(i%3),flash:0
     }));
   });
   const bodies=new T.InstancedMesh(new T.SphereGeometry(1,8,6),
     new T.MeshLambertMaterial(),walkers.length*16);
   bodies.frustumCulled=false;
   bodies.count=0;
+  bodies.userData.targets=[];
   bodies.receiveShadow=true;
   bodies.layers.set(1);
   scene.add(bodies);
   const pose=new T.Object3D(),frame=new T.Matrix4(),color=new T.Color();
   const bounds=new T.Sphere(new T.Vector3(),1.2);
   const hair=0x251e25,skin=0xe7aa81,jeans=0x213151;
+  let current;
+  const highlight=new T.Color(0x67faff);
   function piece(paint,x,y,z,w,d,h,tilt=0){
     pose.position.set(x,y,z);
     pose.rotation.x=tilt;
     pose.scale.set(w,d,h);
     pose.updateMatrix();
     bodies.setMatrixAt(bodies.count,pose.matrix.premultiply(frame));
-    bodies.setColorAt(bodies.count++,color.setHex(paint));
+    bodies.userData.targets[bodies.count]=current;
+    bodies.setColorAt(bodies.count++,color.setHex(paint).lerp(highlight,current.flash));
   }
   function draw({path,length,d,scale,shirt},eye,frustum){
     const returning=d>length;
@@ -54,16 +58,20 @@ export function pedestrians(scene,paths){
       piece(skin,s*.228,.084-step*.204,.844+bob,.049,.055,.074);
     }
   }
-  return (dt,eye,frustum)=>{
+  function walk(dt,eye,frustum){
     const previous=bodies.count;
     bodies.count=0;
     for(const walker of walkers){
-      walker.d=(walker.d+walker.pace*dt)%(2*walker.length);
+      current=walker;
+      walker.flash=Math.max(0,walker.flash-dt*2.5);
+      if(!walker.flash)walker.d=(walker.d+walker.pace*dt)%(2*walker.length);
       draw(walker,eye,frustum);
     }
     if(bodies.count){
+      bodies.boundingSphere=null;
       bodies.instanceMatrix.needsUpdate=bodies.instanceColor.needsUpdate=true;
     }
     return previous>0||bodies.count>0;
-  };
+  }
+  return {walk,bodies};
 }

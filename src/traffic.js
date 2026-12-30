@@ -87,7 +87,7 @@ const colors=[0x974037,0x396280,0x606870,0xe7e1cf,0xb4babc,0x253744,0xe9edf0,0x2
 export function traffic(scene,{lanes,paths,cars}){
   if(lanes.length!==2||!cars.length)throw new Error('大学路车道或车辆数据不完整');
   const [north,south]=lanes;
-  const walk=pedestrians(scene,paths);
+  const {walk,bodies}=pedestrians(scene,paths);
   function onRoad(point){
     return lanes.some(lane=>lane.some(p=>Math.abs(p.y-point.y)<3&&Math.abs(p.x-point.x)<7));
   }
@@ -102,14 +102,16 @@ export function traffic(scene,{lanes,paths,cars}){
   const length=route.getLength(),at=d=>route.getPointAt((d/length+1)%1);
   const entries=cars.map((_,i)=>({
     d:(i+.45)*length/cars.length,pace:7+i%5,speed:7,position:new T.Vector3(),dir:new T.Vector3(),
-    color:new T.Color(colors[i%colors.length]),group:i%2
+    color:new T.Color(colors[i%colors.length]),group:i%2,flash:0
   }));
+  const visibleCars=[[],[]],highlight=new T.Color(0x67faff),paintColor=new T.Color();
   const batches=[false,true].map((tall,g)=>{
     const {root,paint}=trafficModel(tall);
     root.updateMatrixWorld();
     return root.children.map(({geometry,material,matrix})=>{
       const geo=geometry.clone().applyMatrix4(matrix);
       const mesh=new T.InstancedMesh(geo,material,Math.ceil((cars.length-g)/2));
+      mesh.userData.targets=visibleCars[g];
       mesh.frustumCulled=false;
       mesh.receiveShadow=true;
       scene.add(mesh);
@@ -117,6 +119,16 @@ export function traffic(scene,{lanes,paths,cars}){
       return mesh;
     });
   });
+  // Resolve a rendered instance to its owner before the next visibility pass
+  // compacts the buffers. Moving meshes cannot reuse stale bounding spheres.
+  const targets=[bodies,...batches.flat().filter(m=>!m.material.transparent)],ray=new T.Raycaster();
+  ray.layers.enable(1);
+  function aim(origin,dir,limit){
+    ray.set(origin,dir);
+    ray.far=limit;
+    const hit=ray.intersectObjects(targets,false)[0];
+    if(hit)return {point:hit.point,npc:hit.object.userData.targets[hit.instanceId]};
+  }
   function blocked(x,y,margin){
     return entries.some(({position:p,dir:v})=>{
       const dx=x-p.x,dy=y-p.y;
@@ -138,6 +150,7 @@ export function traffic(scene,{lanes,paths,cars}){
     let visible=false;
     for(const [i,car] of entries.entries()){
       const {position:p,dir:v}=car;
+      car.flash=Math.max(0,car.flash-dt*2.5);
       const gap=(entries[(i+1)%entries.length].d-car.d+length)%length;
       let room=gap-6;
       if(player&&player.z<3){
@@ -165,8 +178,9 @@ export function traffic(scene,{lanes,paths,cars}){
       bounds.center.copy(p);
       if(!frustum.intersectsSphere(bounds))continue;
       matrix.makeRotationZ(-Math.atan2(v.x,v.y)).setPosition(p);
+      visibleCars[car.group][batches[car.group][0].count]=car;
       for(const mesh of batches[car.group]){
-        if(mesh.instanceColor)mesh.setColorAt(mesh.count,car.color);
+        if(mesh.instanceColor)mesh.setColorAt(mesh.count,paintColor.copy(car.color).lerp(highlight,car.flash));
         mesh.setMatrixAt(mesh.count++,matrix);
       }
       shadows.setMatrixAt(shadows.count++,local.copy(matrix).scale(footprint));
@@ -178,6 +192,7 @@ export function traffic(scene,{lanes,paths,cars}){
     }
     spokes.instanceMatrix.needsUpdate=shadows.instanceMatrix.needsUpdate=true;
     for(const batch of batches)for(const mesh of batch){
+      mesh.boundingSphere=null;
       mesh.instanceMatrix.needsUpdate=true;
       if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
     }
@@ -189,5 +204,5 @@ export function traffic(scene,{lanes,paths,cars}){
     }
     return new T.Vector3(-308,107,.324);
   }
-  return {blocked,update,draw,startPoint,walk,onRoad};
+  return {blocked,update,draw,startPoint,walk,onRoad,aim};
 }
