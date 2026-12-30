@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { Water } from 'three/addons/objects/Water.js';
 import { lite } from './quality.js';
+import { sunset } from './dusk.js';
 
 export const leaves=new Set(['深绿','嫩绿','香樟','松青','银杏','柳叶','花白','春桃','樱花']);
 
@@ -112,7 +113,7 @@ export function creek(scene,base){
     const clock={value:0};
     base.material=new T.ShaderMaterial({
       side:T.DoubleSide,fog:true,
-      uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),time:clock},
+      uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),time:clock,sun:{value:sunset}},
       vertexShader:`varying vec3 point;
         #include <fog_pars_vertex>
         void main(){
@@ -124,13 +125,17 @@ export function creek(scene,base){
       fragmentShader:`varying vec3 point;
         #include <fog_pars_fragment>
         uniform float time;
+        uniform vec3 sun;
         void main(){
           vec3 view=cameraPosition-point;
           float wave=sin(point.y*5.+sin(point.x*1.7+time)+time*2.);
           float ripple=wave*sin(point.y*8.2-point.x*.8-time);
           float shine=pow(1.-abs(normalize(view).z),4.);
-          vec3 water=mix(vec3(.026,.21,.22),vec3(.32,.57,.67),shine);
-          water+=ripple*.054*(1.-smoothstep(12.,54.,length(view)));
+          vec3 ray=normalize(vec3(-view.xy,view.z));
+          vec3 water=mix(vec3(.017,.067,.13),vec3(.25,.18,.32),shine);
+          float glint=length((ray-sun+vec3(.17*ripple,0.,0.))*vec3(1.,1.,.45));
+          water+=vec3(1.,.36,.12)*1.65*exp(-glint*9.);
+          water+=ripple*.049*(1.-smoothstep(12.,54.,length(view)));
           gl_FragColor=vec4(water,1.);
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -151,8 +156,8 @@ export function creek(scene,base){
   geom.translate(0,0,-elevation);
   const water=new Water(geom,{
     textureWidth:512,textureHeight:384,waterNormals:ripples(),distortionScale:1.45,
-    sunDirection:new T.Vector3(-.4,.71,.57).normalize(),sunColor:0xfff7d8,
-    waterColor:0x16817f,fog:true,side:T.DoubleSide
+    sunDirection:sunset,sunColor:0xffb465,
+    waterColor:0x19365b,fog:true,side:T.DoubleSide
   });
   water.position.z=elevation;
   water.material.uniforms.size.value=15;
@@ -256,28 +261,28 @@ export function distantTrees(group,items,material){
 
 export function woodland(scene,items){
   const all=crowns(items);
-  const cluster=new T.PlaneGeometry(1,1,2,2);
+  const cluster=new T.PlaneGeometry(1,1,lite?1:2,lite?1:2);
   const p=cluster.attributes.position;
-  for(let i=0;i<p.count;i++)p.setZ(i,-.57*(p.getX(i)**2+p.getY(i)**2));
+  if(!lite)for(let i=0;i<p.count;i++)p.setZ(i,-.57*(p.getX(i)**2+p.getY(i)**2));
   cluster.computeVertexNormals();
   const foliage=batch(scene,cluster,new T.MeshLambertMaterial({
     map:leafTexture(),side:T.DoubleSide,alphaTest:.41
-  }),9600,true);
+  }),lite?420:9600,true);
   // Draw opaque canopy cores first so hidden layers of leaves fail the depth test.
   foliage.mesh.renderOrder=2;
   foliage.mesh.receiveShadow=false;
-  const branch=batch(scene,new T.CylinderGeometry(.43,1,1,6).rotateX(Math.PI/2),
-    new T.MeshLambertMaterial(),2800,true);
+  const branch=batch(scene,new T.CylinderGeometry(.43,1,1,lite?3:6,1,true).rotateX(Math.PI/2),
+    new T.MeshLambertMaterial(),lite?240:2800,true);
   const bark=new T.Color(0x725039),shade=new T.Color();
   const last=new T.Vector3(Infinity,0,0);
   return position=>{
-    if(last.distanceTo(position)<18)return;
+    if(last.distanceTo(position)<(lite?8:18))return;
     last.copy(position);
     branch.mesh.count=foliage.mesh.count=0;
     const nearby=[];
     for(const crown of all){
       const d=position.distanceToSquared(crown);
-      if(d<80**2)nearby.push({crown,d});
+      if(d<(lite?36:80)**2)nearby.push({crown,d});
     }
     nearby.sort((a,b)=>a.d-b.d);
     for(const {crown,d:distance} of nearby){
@@ -290,11 +295,11 @@ export function woodland(scene,items){
         branch.put(bark,x+.34*r*Math.cos(a),y+.34*r*Math.sin(a),z-h*.85,
           .055*r,.055*r,length,0,Math.atan2(r*.73,h*.95),a);
       }
-      const n=distance<36**2?50:distance<54**2?22:10;
+      const n=lite?10:distance<36**2?50:distance<54**2?22:10;
       for(let i=0;i<n;i++){
         const a=i*2.4+random()*.55,t=2*(i+.5)/n-1;
-        const spread=r*Math.sqrt(1-t*t)*(.9+random()*.16);
-        const w=r*(.55+random()*.37);
+        const spread=r*Math.sqrt(1-t*t)*(1+random()*.2);
+        const w=r*((lite?1.02:.66)+random()*.37);
         shade.copy(color).multiplyScalar(.84+.38*t+random()*.72);
         foliage.put(shade,x+Math.cos(a)*spread,y+Math.sin(a)*spread,z+h*t,
           w,w*(.8+.43*random()),w,Math.acos(t)+random()*.55-.27,0,a+1.57);

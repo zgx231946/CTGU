@@ -5,6 +5,7 @@ import { drawRadar } from './radar.js';
 import { fleet, vehicle } from './rides.js';
 import { launchers } from './launchers.js';
 import { lite } from './quality.js';
+import { sunlight } from './dusk.js';
 
 import { character, names, portraits } from './characters.js';
 
@@ -74,12 +75,13 @@ let renderer, campus, room, indoors=false, walking=false, index=0, stop=0, yaw=0
 let flying=null, drag=null, dirty=true, shadowCenter=null, showTags=true;
 let byWater=false,waterFrame=0;
 const player=new T.Vector3(), models=names.map((_,i)=>character(i));
-const sunlight=new T.Vector3(-680,990,1510);
 let selected=0, first=false, heading=0, phase=0, intro=null, action=null;
 let outdoors=null, sprint=0;
 const vehicles=fleet.map(vehicle);
 let ride=null, speed=0, returnPoint=null, weapon=0, effects, pendingRide, pendingWeapon;
 const chasePitch=-.19;
+const roadPitch=-.115;
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const vec=a=>new T.Vector3(...a);
 const current=()=>indoors?rooms[stop]:places[index];
 const clamp=T.MathUtils.clamp;
@@ -243,7 +245,8 @@ function resumeOutside(){
 }
 function togglePOV(){
   first=!first;
-  pitch=clamp(pitch+(first ? -chasePitch : chasePitch),-.85,.85);
+  const angle=ride&&!ride.spec.air&&!ride.spec.boat?roadPitch:chasePitch;
+  pitch=clamp(pitch+(first ? -angle : angle),-.85,.85);
   setLens(walkFov(),camera.near,camera.far);
   display();
 }
@@ -316,7 +319,7 @@ function board(next){
   else if(boat)player.set(-266,154,.132);
   else player.copy(campus.userData.traffic.startPoint());
   heading=yaw=air?0:boat?.13:.034;
-  pitch=air?-.42:-.26;
+  pitch=air?-.42:boat?-.26:roadPitch;
   first=false;
   setLens(walkFov(),.07,air?760:400);
   display();
@@ -444,6 +447,7 @@ function interaction(){
       if(distance<nearest){nearest=distance;place=p;}
     }
     district=nearest<100?place.name:'主校区';
+    if(ride&&!ride.spec.air&&!ride.spec.boat&&campus.userData.traffic.onRoad(player))district='大学路';
     if(nearest>(place===places[0]?19:24))place=null;
     if(near(-140,125,12)){
       place=null;
@@ -472,6 +476,11 @@ function interaction(){
 function follow(){
   if(ride){
     const {spec,root}=ride;
+    const fov=walkFov();
+    if(Math.abs(camera.fov-fov)>.02){
+      camera.fov=fov;
+      camera.updateProjectionMatrix();
+    }
     root.position.copy(player);
     root.rotation.z=-heading;
     const back=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),-Math.cos(yaw)*Math.cos(pitch),-Math.sin(pitch));
@@ -479,6 +488,7 @@ function follow(){
     camera.position.z+=spec.eye;
     // Keep the reticle above the roof or tail when aiming in chase view.
     if(weapon&&!first)camera.position.z+=spec.air?2.4:1.38;
+    else if(!first&&!spec.air&&!spec.boat)camera.position.z+=.53;
     const arm=spec.air?spec.arm:campus.userData.terrain.trace(camera.position,back,spec.arm+.2).distance-.2;
     root.visible=!first&&arm>3.1;
     if(root.visible)camera.position.addScaledVector(back,arm);
@@ -486,8 +496,15 @@ function follow(){
     camera.lookAt(camera.position.clone().sub(back));
     drawRadar($('radar'),campus.userData.map,places,player,yaw,heading);
     interaction();
-    const readout=Math.round(Math.abs(speed)*3.6)+' km/h'+(spec.air?' · '+Math.round(player.z)+' m':'');
-    if($('speed').textContent!==readout)$('speed').textContent=readout;
+    const readout=String(Math.round(Math.abs(speed)*3.6));
+    if($('speed').textContent!==readout){
+      $('speed').textContent=readout;
+      $('drive').style.setProperty('--pace',Math.min(1,Math.abs(speed)/spec.speed));
+    }
+    if(spec.air){
+      const altitude=Math.round(player.z)+' m';
+      if($('height').textContent!==altitude)$('height').textContent=altitude;
+    }
     return;
   }
   const model=models[selected],root=model.root;
@@ -567,8 +584,10 @@ function render(){
     const size=clamp(dist*1.05,walking?58:110,2350);
     campus.fog.near=walking?(lite?camera.far*.32:ride?.spec.air?170:65):dist*.94;
     campus.fog.far=walking?(lite?camera.far-4:ride?.spec.air?710:380):dist*2.7+155;
-    campus.background.setHex(walking?0xb6ddf6:0xdceae6);
+    campus.background.setHex(walking?0xb98c9b:0xdceae6);
+    campus.fog.color.setHex(walking?0xc58f9e:0xe1eeec);
     campus.userData.sky.visible=walking;
+    campus.userData.outskirts.visible=!!ride?.spec.air;
     if(walking){
       campus.userData.sky.position.copy(camera.position);
       campus.userData.sky.scale.setScalar(Math.min(1,(camera.far-2)/390));
@@ -644,7 +663,9 @@ video.onerror=finishFilm;
 
 function walkFov() {
   // Preserve the width of the entrance in portrait view.
-  const halfAngle=first||indoors?34.5:29;
+  const widen=ride&&!ride.spec.air&&!ride.spec.boat&&!reduceMotion.matches
+    ? 3.5*T.MathUtils.smoothstep(speed,4,34):0;
+  const halfAngle=first||indoors?34.5:29+widen;
   return T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(halfAngle))*clamp(.72/camera.aspect,1,1.45)));
 }
 // Only sample consecutive frames requested by movement. Idle redraws, the
@@ -663,9 +684,10 @@ function adaptResolution(t){
   if(sampleMs<1500)return;
   const average=sampleMs/samples;
   samples=sampleMs=0;
-  const next=lite
-    ? (average>36?.8:average<24?1:pixelScale)
-    : (average>22?.8:average<14?1:pixelScale);
+  let next=pixelScale;
+  if(average<(lite?24:14))next=1;
+  else if(lite&&average>58)next=.7;
+  else if(average>(lite?36:22))next=Math.min(pixelScale,.8);
   if(next!==pixelScale){
     pixelScale=next;
     resize();
@@ -718,9 +740,10 @@ function frame(t) {
   if(!indoors&&!paused&&(dirty||t-trafficFrame>=(walking?16:33))){
     const elapsed=Math.min(.1,(t-trafficFrame)/1000);
     if(campus.userData.traffic.update(elapsed,walking?player:null,ride?2.25:.43,frustum))dirty=true;
+    if(campus.userData.traffic.walk(elapsed,camera.position,frustum))dirty=true;
     trafficFrame=t;
   }
-  if(byWater&&!indoors&&t-waterFrame>50&&!paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches)dirty=true;
+  if(byWater&&!indoors&&t-waterFrame>50&&!paused&&!reduceMotion.matches)dirty=true;
   if(dirty)render();
   requestAnimationFrame(frame);
 }
@@ -855,11 +878,11 @@ async function start(){
   choose(0);
   resize();
   window.addEventListener('resize',resize);
-  // Leave the playable scene ready underneath the video, including on replay.
+  // Start on the live street. The pre-rendered campus tour remains on replay.
   walk(false,0);
+  board(vehicles[0]);
   render();
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.body.classList.remove('intro');
-  else beginFilm();
+  document.body.classList.remove('intro');
   $('loading').hidden=true;
   requestAnimationFrame(frame);
 }

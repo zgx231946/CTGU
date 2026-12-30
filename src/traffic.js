@@ -1,23 +1,32 @@
 import * as T from 'three';
+import { runningLights } from './street.js';
+import { pedestrians } from './pedestrians.js';
 import { workshop, shell, combine, alloy, rubber, glass, ink, led, tail, wheel, steel } from './coachwork.js';
 
 // Identify the exported blocks by their measured dimensions, even when the
 // exporter has batched car bodies together with street lights of the same paint.
 export function extractTraffic(items){
-  const lanes=[],cars=[];
+  const lanes=[],paths=[],cars=[];
   for(const item of items){
     const {coords:p,indices,name}=item;
     if(name==='柏油'&&(p[2]===321||p[2]===324)){
-      const lane=[];
+      const lane=[],path=[];
       for(let i=0;i<p.length;i+=12){
         // Each exported strip spans two lanes. Follow the inner lane, easing
         // back to the midpoint at both turns to leave room for the chassis.
         const y=(p[i+1]+p[i+10])/2000;
         const f=.5+.225*T.MathUtils.smoothstep(Math.min(y+291,337-y),0,18);
         const x=T.MathUtils.lerp(p[i],p[i+9],f)/1000;
-        if(y>=-291&&y<=337)lane.push(new T.Vector3(x,y,.327));
+        if(y>=-291&&y<=337){
+          lane.push(new T.Vector3(x,y,.327));
+          const curb=new T.Vector3(p[i]-p[i+9],p[i+1]-p[i+10],0).setLength(.58);
+          path.push(curb.add(new T.Vector3(p[i]/1000,p[i+1]/1000,(p[2]-75)/1000)));
+        }
       }
-      if(lane.length>100)lanes.push(lane);
+      if(lane.length>100){
+        lanes.push(lane);
+        paths.push(path);
+      }
     }
     if(!['校红','金属','白石','瓷白','黛瓦','玻璃','淡灰'].includes(name))continue;
     const remove=new Set();
@@ -34,7 +43,7 @@ export function extractTraffic(items){
     }
     if(remove.size) item.indices=indices.filter(i=>!remove.has(i));
   }
-  return {lanes,cars};
+  return {lanes,paths,cars};
 }
 
 function trafficModel(tall){
@@ -69,14 +78,19 @@ function trafficModel(tall){
       part(steel,s*1.017,y,.337,.025,.355,.355,wheel);
     }
   }
+  runningLights(part,2.14,-2.16);
   combine(root);
   return {root,paint};
 }
 
 const colors=[0x974037,0x396280,0x606870,0xe7e1cf,0xb4babc,0x253744,0xe9edf0,0x24766c];
-export function traffic(scene,{lanes,cars}){
+export function traffic(scene,{lanes,paths,cars}){
   if(lanes.length!==2||!cars.length)throw new Error('大学路车道或车辆数据不完整');
   const [north,south]=lanes;
+  const walk=pedestrians(scene,paths);
+  function onRoad(point){
+    return lanes.some(lane=>lane.some(p=>Math.abs(p.y-point.y)<3&&Math.abs(p.x-point.x)<7));
+  }
   function bend(a,b,sign){
     const mid=a.clone().lerp(b,.5);
     mid.y+=sign*5.25;
@@ -175,5 +189,5 @@ export function traffic(scene,{lanes,cars}){
     }
     return new T.Vector3(-308,107,.324);
   }
-  return {blocked,update,draw,startPoint};
+  return {blocked,update,draw,startPoint,walk,onRoad};
 }

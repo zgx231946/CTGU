@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { lite } from './quality.js';
+import { runningLights } from './street.js';
 import { workshop, shell, combine, ink, glass, alloy, rubber, led, tail, red, steel, gold, ball, wheel, box } from './coachwork.js';
 
 const tyre=new T.TorusGeometry(.286,.074,lite?6:14,lite?18:44).rotateY(Math.PI/2);
@@ -35,6 +36,7 @@ export function car(root,race){
   const {part,soft,trim,badge}=workshop(root),wheels=[];
   const color=race?red:0x1164a3,top=race?1.24:1.5;
   const rear=race?-1.99:-2.21,front=race?2.16:2.24;
+  runningLights(part,front,rear);
   const belt=race?.845:.954;
   function panel(paint,stations){
     part(paint,0,0,0,1,1,1,shell(stations));

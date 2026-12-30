@@ -5,6 +5,8 @@ import { creek, distantTrees, leaves, woodland } from './landscape.js';
 import { extractTraffic, traffic } from './traffic.js';
 import { campusMap } from './radar.js';
 import { lite } from './quality.js';
+import { eveningSky, finishExterior, outskirts, sunlight, shadeCrowns } from './dusk.js';
+import { boulevard } from './street.js';
 
 const palette = window.campus.colors;
 for (const [name, hex] of Object.entries({
@@ -44,7 +46,10 @@ function contactMap(inside, trees) {
     ctx.fillRect(0,0,2048,2048);
     if (!inside) {
       ctx.translate(800,948);
-      for (const [x,y,r] of trees) shadowSpot(ctx,x,-y,r,r,.42);
+      for (const [x,y,r] of trees) {
+        shadowSpot(ctx,x,-y,r*1.3,r*1.3,.76);
+        if(lite)shadowSpot(ctx,x+1,9-y,r,2*r,.62);
+      }
       return;
     }
     ctx.scale(2048/26,2048/30);
@@ -215,6 +220,7 @@ export async function loadScene(inside) {
   if(!inside){
     const items=[...groups.values()].flat();
     scene.userData.traffic=traffic(scene,extractTraffic(items));
+    boulevard(scene,items);
     scene.userData.map=campusMap(items);
   }
   const contact=contactMap(inside,trees);
@@ -223,6 +229,7 @@ export async function loadScene(inside) {
     const xyz=new Float32Array(vertices*3), colors=new Float32Array(vertices*3);
     const idx=new Uint32Array(items.reduce((k,a)=>k+a.indices.length,0));
     const ground=type==='ground'||type==='floor'||type==='creek';
+    const finish=!inside&&(type==='ground'||type==='solid')?new Uint8Array(vertices):null;
     const uv=ground||type==='窗景'? new Float32Array(vertices*2):null;
     let i=0,j=0;
     for (const {name,coords,indices} of items) {
@@ -230,6 +237,13 @@ export async function loadScene(inside) {
       const [r,g,b]=palette[name];
       for (const k of indices) idx[j++]=k+i;
       const glass=['湖蓝','玻璃','天光'].includes(name);
+      if(finish){
+        // All six exported bridge decks share the same two base elevations in mm.
+        const deck=name==='白石'&&(coords[2]===164||coords[2]===214);
+        let code=deck?2:Number(glass);
+        if(ground)code=name==='柏油'?1:name==='石板'||name==='支路'?2:0;
+        if(code)finish.fill(code,i,i+coords.length/3);
+      }
       for (let k=0;k<coords.length;k+=3,i++) {
         const x=xyz[i*3]=coords[k]/1000;
         const y=xyz[i*3+1]=coords[k+1]/1000;
@@ -262,6 +276,7 @@ export async function loadScene(inside) {
     // nonzero normal attribute for the world-space bias in Three's vertex shader.
     if (!inside) geometry.computeVertexNormals();
     if (uv) geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
+    if(finish)geometry.setAttribute('finish',new T.BufferAttribute(finish,1));
     let mat=new T.MeshPhongMaterial({side:T.DoubleSide,flatShading:true,vertexColors:true,
       specular:0x090b0c,map:ground?contact:null});
     if (type==='隔断') mat=new T.MeshBasicMaterial({color:0x80c2bf,transparent:true,opacity:.14,depthWrite:false});
@@ -273,21 +288,24 @@ export async function loadScene(inside) {
     }
     if(type==='canopy'){
       mat.flatShading=false;
-      if(!lite)scene.userData.woodland=woodland(scene,items);
+      scene.userData.woodland=woodland(scene,items);
       addTiles(scene,geometry,mat);
       if(lite){
         const distant=new T.MeshLambertMaterial();
         distant.onBeforeCompile=mat.onBeforeCompile;
         distantTrees(scene.userData.overview,items,distant);
       }
+      shadeCrowns(mat);
       continue;
     }
     if(!inside&&(type==='solid'||(lite&&type==='ground'))){
       addTiles(scene,geometry,mat,ground);
+      finishExterior(mat,ground);
       if(lite)scene.userData.overview.add(new T.Mesh(ground?geometry:distantBuildings(geometry),mat));
       continue;
     }
     const mesh=new T.Mesh(geometry,mat);
+    if(finish)finishExterior(mat,ground);
     if(type==='creek')scene.userData.creek=creek(scene,mesh);
     mesh.receiveShadow=true;
     mesh.castShadow=!ground && type==='solid';
@@ -306,31 +324,20 @@ export async function loadScene(inside) {
     scene.fog=new T.FogExp2(0xfffdf2,.012);
   } else {
     scene.background=new T.Color(0xdceae6);
-    scene.fog=new T.Fog(0xe1eeec,300,930);
-    const sky=new T.Mesh(new T.SphereGeometry(390,lite?20:48,lite?14:48),new T.ShaderMaterial({
-      side:T.BackSide,depthWrite:false,
-      vertexShader:`varying float altitude;
-        void main(){
-          altitude=normalize(position).z;
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-        }`,
-      fragmentShader:`varying float altitude;
-        void main(){
-          vec3 sky=mix(vec3(1.,.86,.64),vec3(.32,.65,1.),smoothstep(-.07,.28,altitude));
-          gl_FragColor=vec4(mix(sky,vec3(.035,.24,.65),smoothstep(.22,.95,altitude)),1.);
-          #include <colorspace_fragment>
-        }`
-    }));
-    sky.renderOrder=1;
+    scene.fog=new T.Fog(0xc68b9d,300,930);
+    const sky=eveningSky();
     scene.add(sky);
     scene.userData.sky=sky;
-    const sun=new T.DirectionalLight(0xffebce,2.85);
+    scene.userData.outskirts=outskirts();
+    scene.add(scene.userData.outskirts);
+    const sun=new T.DirectionalLight(0xffa366,3.9);
+    sun.position.copy(sunlight);
     sun.castShadow=true;
     sun.shadow.mapSize.set(2048,2048);
     sun.shadow.bias=-.00011;
     sun.shadow.normalBias=.045;
     sun.shadow.camera.far=4000;
-    const fill=new T.HemisphereLight(0xe2f0ff,0xffc098,1.65);
+    const fill=new T.HemisphereLight(0xbbcbff,0xc391aa,1.42);
     fill.position.set(0,0,1);
     scene.add(sun,sun.target,fill);
     scene.userData.sun=sun;
