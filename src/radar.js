@@ -13,6 +13,7 @@ export function campusMap(parts){
     const materials=names.split(' ');
     ctx.fillStyle=color;
     ctx.beginPath();
+    let triangles=0;
     for(const {name,coords:p,indices} of parts){
       if(!materials.includes(name))continue;
       for(let i=0;i<indices.length;i+=3){
@@ -24,6 +25,11 @@ export function campusMap(parts){
         ctx.lineTo(p[b]/1000,p[b+1]/1000);
         ctx.lineTo(p[c]/1000,p[c+1]/1000);
         ctx.closePath();
+        // Filling a single path with the entire campus stalls mobile browsers.
+        if(++triangles%512===0){
+          ctx.fill();
+          ctx.beginPath();
+        }
       }
     }
     ctx.fill();
@@ -31,7 +37,9 @@ export function campusMap(parts){
   return map;
 }
 
+const hidden=matchMedia('(max-height:470px)');
 export function drawRadar(canvas,map,places,player,yaw,heading){
+  if(hidden.matches)return;
   const ctx=canvas.getContext('2d');
   const cx=canvas.width/2,cy=canvas.height*.58;
   ctx.fillStyle='#182329';

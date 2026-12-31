@@ -9,7 +9,7 @@ import { lite } from './quality.js';
 import { sunlight } from './dusk.js';
 import { environment } from './environment.js';
 
-import { character, names, portraits } from './characters.js';
+import { character, names } from './characters.js';
 
 const $ = id => document.getElementById(id);
 const icons={
@@ -86,10 +86,10 @@ let stickDrag=null;
 let renderer, campus, room, climate, indoors=false, walking=false, index=0, stop=0, yaw=0, pitch=0;
 let flying=null, drag=null, dirty=true, shadowCenter=null, showTags=true;
 let byWater=false,waterFrame=0;
-const player=new T.Vector3(), models=names.map((_,i)=>character(i));
+const player=new T.Vector3(), models=[];
 let selected=0, first=false, heading=0, phase=0, intro=null, action=null;
 let outdoors=null, sprint=0;
-const vehicles=fleet.map(vehicle);
+const vehicles=[];
 let ride=null, speed=0, returnPoint=null, weapon=0, effects, pendingRide, pendingWeapon;
 let steering=0;
 const chasePitch=-.19;
@@ -179,7 +179,7 @@ function tour(){
   const list=indoors?rooms:places.slice(0,6);
   list.forEach((place,i)=>{
     const button=document.createElement('button');
-    button.innerHTML=`<img alt="" src="views/${indoors?'in':'out'}${i}.webp"><span>${place.name}</span>`;
+    button.innerHTML=`<img alt="" loading="lazy" src="views/${indoors?'in':'out'}${i}.webp"><span>${place.name}</span>`;
     button.onclick=()=>indoors?enter(i):visit(i);
     $('tour').append(button);
   });
@@ -277,6 +277,10 @@ function togglePOV(){
   display();
 }
 
+function getVehicle(i){
+  return vehicles[i]??=vehicle(fleet[i]);
+}
+
 function setupGarage(){
   $('restore').onclick=()=>{
     effects.clear();
@@ -285,17 +289,15 @@ function setupGarage(){
     shadowCenter=null;
     walk(false,index);
   };
-  const images=portraits(renderer,vehicles,true);
-  images.unshift($('portrait').src);
-  images.forEach((src,i)=>{
+  [null,...fleet].forEach((spec,i)=>{
     const b=document.createElement('button');
-    b.innerHTML=`<img alt="" src="${src}"><span>${i?fleet[i-1].name:'步行'}</span>`;
+    b.innerHTML=`<img alt="" loading="lazy" src="views/${spec?'ride'+i:'avatar0'}.webp"><span>${spec?.name??'步行'}</span>`;
     b.onclick=()=>{pendingRide=i;highlight()};
     $('fleet').append(b);
   });
-  for(const [i,{name,image}] of effects.weapons.entries()){
+  for(const [i,{name}] of effects.weapons.entries()){
     const b=document.createElement('button');
-    b.innerHTML=(image?`<img alt="" src="${image}">`:svg('close'))+`<span>${name}</span>`;
+    b.innerHTML=(i?`<img alt="" loading="lazy" src="views/weapon${i}.webp">`:svg('close'))+`<span>${name}</span>`;
     b.onclick=()=>{pendingWeapon=i;highlight()};
     $('weapons').append(b);
   }
@@ -312,8 +314,9 @@ function setupGarage(){
     effects.clear();
     const equip=!weapon&&pendingWeapon;
     weapon=pendingWeapon;
-    if(!pendingRide)leaveRide();
-    else if(ride!==vehicles[pendingRide-1])board(vehicles[pendingRide-1]);
+    const next=pendingRide?getVehicle(pendingRide-1):null;
+    if(!next)leaveRide();
+    else if(ride!==next)board(next);
     if(equip&&!ride)pitch=0;
     display();
   };
@@ -920,8 +923,9 @@ $('pov').onclick=togglePOV;
 $('interact').onclick=()=>action?.();
 $('choose').onclick=()=>{leaveRide();showDialog('cast')};
 function choose(i){
-  models[selected].root.removeFromParent();
-  models[selected].shadows.removeFromParent();
+  models[selected]?.root.removeFromParent();
+  models[selected]?.shadows.removeFromParent();
+  models[i]??=character(i);
   selected=i;
   placeModel();
   $('nickname').textContent=names[i];
@@ -949,6 +953,13 @@ for(const dialog of document.querySelectorAll('dialog')){
 }
 
 async function start(){
+  if(typeof DecompressionStream==='undefined'){
+    $('loading').textContent='此浏览器不支持模型解压，请更新浏览器后重试。';
+    return;
+  }
+  window.campus=await window.campusReady;
+  if(!window.campus)return;
+  $('loading').textContent='正在生成校园场景…';
   renderer=new T.WebGLRenderer({canvas:view,antialias:!lite,stencil:!lite,alpha:false,powerPreference:'high-performance'});
   renderer.shadowMap.enabled=!lite;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -960,9 +971,9 @@ async function start(){
   });
   effects=launchers(campus,renderer);
   setupGarage();
-  portraits(renderer,models).forEach((src,i)=>{
+  names.forEach((name,i)=>{
     const button=document.createElement('button');
-    button.innerHTML=`<img alt="" src="${src}"><span>0${i+1} · ${names[i]}</span>`;
+    button.innerHTML=`<img alt="" loading="lazy" src="views/avatar${i}.webp"><span>0${i+1} · ${name}</span>`;
     button.onclick=()=>choose(i);
     $('choices').append(button);
   });
@@ -971,7 +982,7 @@ async function start(){
   window.addEventListener('resize',resize);
   // Start on the live street. The pre-rendered campus tour remains on replay.
   walk(false,0);
-  board(vehicles[0]);
+  board(getVehicle(0));
   render();
   document.body.classList.remove('intro');
   $('loading').hidden=true;

@@ -77,7 +77,11 @@ function model({rifle,pistol,rocket,compact,scatter,muzzle}){
   return root;
 }
 
-export function arsenal(renderer){
+export function arsenal(){
+  return [{name:'收起'},...specs.map(spec=>({...spec,root:model(spec)}))];
+}
+
+export function weaponPortraits(renderer){
   const scene=new T.Scene(),eye=new T.OrthographicCamera(-1.42,1.42,.5,-.5,.1,10);
   eye.up.set(0,0,1);
   const key=new T.DirectionalLight(0xfff4df,3);
@@ -85,7 +89,7 @@ export function arsenal(renderer){
   scene.background=new T.Color(0x39414a);
   scene.add(key,new T.HemisphereLight(0xfffaff,0xc4e1ff,1.8));
   renderer.setSize(256,90,false);
-  const weapons=specs.map(spec=>{
+  return specs.map(spec=>{
     const root=model(spec);
     const box=new T.Box3().setFromObject(root),center=box.getCenter(new T.Vector3());
     const size=box.getSize(new T.Vector3());
@@ -96,8 +100,6 @@ export function arsenal(renderer){
     scene.add(root);
     renderer.render(scene,eye);
     scene.remove(root);
-    return {...spec,root,image:renderer.domElement.toDataURL('image/png')};
+    return renderer.domElement.toDataURL('image/webp',.92);
   });
-  weapons.unshift({name:'收起'});
-  return weapons;
 }

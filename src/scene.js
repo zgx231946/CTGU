@@ -8,7 +8,7 @@ import { lite } from './quality.js';
 import { outdoorSky, finishExterior, outskirts, shadeCrowns } from './dusk.js';
 import { boulevard } from './street.js';
 
-const palette = window.campus.colors;
+const palette = {};
 for (const [name, hex] of Object.entries({
   '溪流':0x41b9c7, '湖岸':0x83dbd5, '湖蓝':0x478295, '玻璃':0x275269,
   '天光':0x81bbca, '石板':0xd9d5cb, '金属':0x476272, '瓷白':0xfffcf1
@@ -120,10 +120,24 @@ function indoorSigns(scene) {
   }
 }
 
+function decodeBase64(encoded){
+  if(Uint8Array.fromBase64)return Uint8Array.fromBase64(encoded);
+  const raw=atob(encoded),bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  return bytes;
+}
+
 async function unzip(encoded) {
-  const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+  const bytes = decodeBase64(encoded);
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
-  return new Int32Array(await new Response(stream).arrayBuffer());
+  // Undo the byte planes and signed delta encoding in model.py.
+  const p=new Uint8Array(await new Response(stream).arrayBuffer());
+  const n=p.length/4,delta=new Int32Array(n);
+  for(let i=0;i<n;i++){
+    const u=p[i]|(p[i+n]<<8)|(p[i+2*n]<<16)|(p[i+3*n]<<24);
+    delta[i]=(u>>>1)^-(u&1);
+  }
+  return delta;
 }
 
 // Share the building buffers, omitting sub-pixel trim on the overview map.
@@ -233,7 +247,7 @@ export async function loadScene(inside) {
     let i=0,j=0;
     for (const {name,coords,indices} of items) {
       const base=i;
-      const [r,g,b]=palette[name];
+      const [r,g,b]=palette[name]??window.campus.colors[name];
       const shades=!inside&&plantColors[name]?new Float32Array(coords.length/3):null;
       if(shades)planting.push({name,base,shades,colorAttr});
       for (const k of indices) idx[j++]=k+i;

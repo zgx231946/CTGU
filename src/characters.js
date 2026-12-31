@@ -291,6 +291,6 @@ export function portraits(renderer,models,vehicles=false) {
       root.scale.setScalar(1);
       root.position.z=0;
     }
-    return renderer.domElement.toDataURL('image/png');
+    return renderer.domElement.toDataURL('image/webp',.92);
   });
 }

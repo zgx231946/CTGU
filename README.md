@@ -47,6 +47,10 @@
 
 ## 维护
 
+网页并行读取模型和程序。在线打开时按版本优先复用浏览器缓存，缓存被清理后会重新下载。离线打开仍可直接加载本地脚本。更新模型后请同步修改 `index.html` 中 `campus.js?v=2` 的版本号。如果更改了编码格式，也要更新 `app.js` 的版本号并一起发布。
+
+模型导出时，`src/model.py` 将坐标和索引的差值做 ZigZag 编码，按字节位分组后再压缩。`src/scene.js` 负责还原。小地图分批填充三角形，隐藏时暂停绘制定位信息。
+
 季节与天气的默认搭配、日出时刻和昼夜播放速度在 `src/environment.js` 中设置。植被颜色在 `src/landscape.js` 的 `plantColors` 中按春夏秋冬排列。天空和光照由 `src/dusk.js` 控制。
 
 巡游使用本地 H.264 视频。手机和横屏窗口加载 `views/tour.mp4`（1920×1080），其他竖屏窗口加载 `views/tour-portrait.mp4`（720×1280）。每份 24.6 秒、60 帧/秒，共 1476 帧。标题、转场和进度由网页按视频时间控制。浏览器拒绝播放或文件缺失时会直接进入漫游。
@@ -81,5 +85,7 @@ npm install --prefix $build --no-audit --no-fund --ignore-scripts --save-exact t
 $env:NODE_PATH = (Resolve-Path "$build/node_modules").Path
 & "$build/node_modules/.bin/esbuild.cmd" 三大校园/校园漫游/src/main.js --bundle --minify --outfile=三大校园/校园漫游/app.js --legal-comments=inline
 ```
+
+角色、载具和装备的预览图保存在 `views`，进入网页时无需重新渲染。调整对应模型后，在能通过 `NODE_PATH` 找到上述构建依赖和 Playwright、已安装 Edge 的环境中运行 `node 三大校园/校园漫游/src/previews.cjs`，可重新生成 `avatar*.webp`、`ride*.webp` 和 `weapon*.webp`。
 
 如变更预设视角，需同步更新 views 中对应的 4∶3 预览图。Three.js 的 MIT 许可见 THREE-LICENSE.txt。

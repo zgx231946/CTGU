@@ -81,7 +81,7 @@
   <div id="player" class="panel">
     <button id="openMap" title="打开校园地图" aria-label="打开校园地图"><canvas id="radar" width="448" height="256"></canvas></button>
     <button id="garage"><i data-icon="car"></i><span>载具与武器</span><kbd>G</kbd></button>
-    <button id="choose" title="选择角色"><img id="portrait" alt=""><span><small>切换角色</small><b id="nickname"></b></span><i data-icon="up"></i></button>
+    <button id="choose" title="选择角色"><img id="portrait" src="views/avatar0.webp" alt=""><span><small>切换角色</small><b id="nickname"></b></span><i data-icon="up"></i></button>
     <button id="pov" title="切换视角"><i data-icon="eye"></i><span></span><kbd>V</kbd></button>
   </div>
   <div id="drive">
@@ -138,9 +138,33 @@
     <p><span class="touchOnly">点“校园地图”进入鸟瞰，单指拖动旋转，双指拖动平移，捏合或张开双指缩放。</span><span class="keyboardOnly">室外小地图随镜头旋转，白色箭头指示朝向，黄点标记地标。点击小地图进入鸟瞰，拖动旋转，右键拖动平移，滚轮缩放。</span>点击右上角播放按钮可重看巡游。</p>
     <p class="note">基于主校区原始沙盘和 OpenStreetMap 数据。图书馆阅览区参照实景影像建模，尺寸与布局为示意，仅供浏览。</p>
   </dialog>
-  <div id="loading" role="status">正在载入三峡大学校园…</div>
-  <script src="campus.js"></script>
-  <script src="app.js"></script>
+  <div id="loading" role="status">正在读取校园模型…</div>
+  <script>
+    // Start fetching the versioned model alongside the app. Local copies can
+    // load scripts from file:// even when the browser blocks local fetches.
+    window.campusReady=(async()=>{
+      const url=new URL('campus.js?v=2',document.baseURI);
+      if(url.protocol==='file:'){
+        await new Promise((resolve,reject)=>{
+          const script=document.createElement('script');
+          script.src=url;
+          script.onload=resolve;
+          script.onerror=reject;
+          document.head.append(script);
+        });
+        return window.campus;
+      }
+      const response=await fetch(url,{cache:'force-cache'});
+      if(!response.ok)throw new Error('campus.js HTTP '+response.status);
+      const text=await response.text();
+      // The same file is a plain JSON object wrapped in a local script assignment.
+      return JSON.parse(text.slice('window.campus='.length,text.lastIndexOf(';')));
+    })().catch(error=>{
+      console.error(error);
+      document.getElementById('loading').textContent='校园模型加载失败，请检查网络或本地文件后刷新。';
+    });
+  </script>
+  <script src="app.js?v=2" onerror="document.getElementById('loading').textContent='漫游程序加载失败，请刷新重试。'"></script>
   </template>
   <script>
     // A landscape viewport keeps touch coordinates, dialogs and the 3D camera aligned.

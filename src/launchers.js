@@ -24,7 +24,7 @@ function grip(){
 
 export function launchers(scene,renderer){
   const {terrain,damage,traffic}=scene.userData;
-  const weapons=arsenal(renderer),gun=new T.Group(),hand=grip(),active=[];
+  const weapons=arsenal(),gun=new T.Group(),hand=grip(),active=[];
   const arm=sleeve(gun);
   arm.position.set(.044,-.077,-.151);
   const forearm=new T.Vector3(-.21,.32,.37),wristOffset=new T.Vector3();

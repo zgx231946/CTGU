@@ -404,6 +404,15 @@ def interior():
         room.collection.objects.link(obj)
 
 
+def encode_stream(stream):
+    # Zigzag maps small signed deltas to small unsigned values. Group bytes
+    # of equal significance so DEFLATE can compress the mostly zero high bytes.
+    delta=np.frombuffer(stream,dtype='<i4')
+    zigzag=((delta<<1)^(delta>>31)).astype('<u4')
+    planes=zigzag.view(np.uint8).reshape(-1,4).T.tobytes()
+    return base64.b64encode(zlib.compress(planes,9)).decode()
+
+
 def pack(scene):
     """Millimetre integer positions and delta indices. Split shared vertices at colour seams."""
     chunks=[]
@@ -435,7 +444,7 @@ def pack(scene):
             array[1:]-=array[:-1]
             stream.extend(array.tobytes())
     print(scene.name,len(chunks),sum(h[2] for h in header)//3,'triangles')
-    return dict(parts=header,data=base64.b64encode(zlib.compress(stream,9)).decode())
+    return dict(parts=header,data=encode_stream(stream))
 
 
 library()
