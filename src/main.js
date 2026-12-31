@@ -61,7 +61,7 @@ const places=[
   {name:'生材楼',icon:'block',arrival:[13,-285,1.57,0],at:[74,-285,23],target:[74,-285,6],eye:[-132,-368,157],desc:'生物制药与材料化工教学实验中心楼。'}
 ];
 const rooms=[
-  {name:'玻璃门厅',arrival:[0,-12.05,0],desc:'拖动环顾，使用 WASD 或屏幕方向键穿过玻璃门。'},
+  {name:'玻璃门厅',arrival:[0,-12.05,0],desc:'穿过玻璃门，前方就是二楼阅览区。'},
   {name:'阅览区',arrival:[-5.85,-9.1,-.99],desc:'红木长桌与分隔书板围合出安静的自习座位。'},
   {name:'开架书区',arrival:[2.12,-4.7,1.04],desc:'沿书架之间的过道行走，近看开放书架和分区标识。'},
   {name:'窗边座位',arrival:[-10.38,7.27,2.19],desc:'从采光窗一侧回望阅览区和中央通道。'}
@@ -79,6 +79,10 @@ controls.rotateSpeed=.67;
 controls.minDistance=24;
 controls.maxDistance=5100;
 const keys=new Set();
+const touch=matchMedia('(pointer: coarse)');
+const joystick=$('joystick'),stick=$('stick');
+const axes=new T.Vector2();
+let stickDrag=null;
 let renderer, campus, room, climate, indoors=false, walking=false, index=0, stop=0, yaw=0, pitch=0;
 let flying=null, drag=null, dirty=true, shadowCenter=null, showTags=true;
 let byWater=false,waterFrame=0;
@@ -127,7 +131,14 @@ function layoutMarkers(distance) {
   }
 }
 
+function resetStick(){
+  stickDrag=null;
+  axes.set(0,0);
+  stick.style.transform='';
+}
+
 function resetInput(){
+  resetStick();
   keys.clear();
   drag=null;
   for(const b of document.querySelectorAll('[data-key]'))b.classList.remove('down');
@@ -155,6 +166,7 @@ function display() {
   $('go').querySelector('span').textContent=index===5?'前往图书馆':'在这里漫游';
   $('go').firstElementChild.innerHTML=svg(index===5?'library':'walk');
   $('pov').querySelector('span').textContent=first?'第一人称':'第三人称';
+  $('pov').title=touch.matches?'切换视角':'切换视角 (V)';
   markers.forEach((b,i)=>b?.classList.toggle('selected',index===i));
   const active=$('tour').children[indoors?stop:index];
   for(const b of $('tour').children)b.classList.toggle('selected',b===active);
@@ -312,9 +324,16 @@ function highlight(){
     [...$(id).children].forEach((b,i)=>b.setAttribute('aria-pressed',i===value));
   }
   const spec=fleet[pendingRide-1];
-  $('hint').textContent=(spec?.boat?'从求索溪出发，靠近桥梁请掉头。':spec?.air?
-    '从上空起飞，按 R / F 升降。':spec?'大学路出发，W/S 加减速，A/D 转向。':'WASD 移动，拖动环顾。')+
-    (pendingWeapon?` ${effects.weapons[pendingWeapon].hint}。拖动瞄准，空格或点按发射。`:'');
+  let hint;
+  if(!spec)hint=touch.matches?'轻推摇杆慢走，推到底快跑，滑动画面环顾。':'WASD 移动，拖动环顾。';
+  else if(spec.air)hint=touch.matches?'摇杆控制飞行，按住“升”或“降”调整高度。':'从上空起飞，按 R / F 升降。';
+  else if(spec.boat)hint=touch.matches?'摇杆控制游艇，靠近桥梁请掉头。':'从求索溪出发，靠近桥梁请掉头。';
+  else hint=touch.matches?'上下推摇杆前进或倒退，左右推转向。':'大学路出发，W/S 加减速，A/D 转向。';
+  if(pendingWeapon){
+    hint+=` ${effects.weapons[pendingWeapon].hint}。`;
+    hint+=touch.matches?'滑动瞄准，点按发射。':'拖动瞄准，空格或点按发射。';
+  }
+  $('hint').textContent=hint;
 }
 
 function openGarage(){
@@ -410,14 +429,19 @@ function drive(dt,throttle,steer){
 
 function move(dt) {
   const held=(k,arrow)=>+(keys.has('Key'+k)||keys.has('Arrow'+arrow));
-  const forward=held('W','Up')-held('S','Down'),right=held('D','Right')-held('A','Left');
+  const push=axes.length();
+  const forward=push?axes.y:held('W','Up')-held('S','Down');
+  const right=push?axes.x:held('D','Right')-held('A','Left');
   if(ride){
     drive(dt,forward,right);
     return;
   }
   const model=models[selected];
+  const walkSpeed=indoors?2.65:4.9,runSpeed=10;
   const running=!indoors&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
-  const target=running&&!first&&(forward||right)?1:0;
+  const speed=push?push*(indoors?walkSpeed:runSpeed):running?runSpeed:walkSpeed;
+  const runFraction=clamp((speed-walkSpeed)/(runSpeed-walkSpeed),0,1);
+  const target=!first&&(forward||right)?runFraction:0;
   if(sprint!==target){
     sprint=T.MathUtils.damp(sprint,target,6,dt);
     if(Math.abs(sprint-target)<.002)sprint=target;
@@ -427,7 +451,6 @@ function move(dt) {
     if(phase){model.pose(0,false);phase=0;dirty=true;}
     return;
   }
-  const speed=indoors ? 2.65 : running ? 10 : 4.9;
   const distance=dt*speed,steps=Math.ceil(distance/.18)||1;
   const step=distance/(steps*Math.hypot(forward,right));
   const dx=step*(Math.sin(yaw)*forward+Math.cos(yaw)*right);
@@ -447,7 +470,7 @@ function move(dt) {
   }
   const turn=Math.atan2(dx,dy)-heading;
   heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*15);
-  phase+=dt*(speed>5?16:11);
+  phase+=dt*(11*Math.min(1,speed/walkSpeed)+5*runFraction);
   model.pose(phase,p.distanceTo(start)>.001);
   dirty=true;
 }
@@ -795,6 +818,36 @@ view.addEventListener('pointermove',e=>{
   dirty=true;
 });
 view.addEventListener('lostpointercapture',()=>drag=null);
+
+// Keep small thumb movements from steering a vehicle that's going straight.
+function stickResponse(value){
+  const deadZone=.12;
+  return Math.sign(value)*Math.max(0,(Math.abs(value)-deadZone)/(1-deadZone));
+}
+function moveStick(e){
+  if(stickDrag?.id!==e.pointerId)return;
+  const {x,y,radius}=stickDrag;
+  axes.set(e.clientX-x,y-e.clientY).clampLength(0,radius);
+  stick.style.transform=`translate(${axes.x}px,${-axes.y}px)`;
+  axes.divideScalar(radius);
+  if(ride)axes.set(stickResponse(axes.x),stickResponse(axes.y));
+  else axes.setLength(stickResponse(axes.length()));
+}
+// A quick flick can otherwise suppress the browser's next tap on a button.
+joystick.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+joystick.onpointerdown=e=>{
+  if(stickDrag||e.button!==0)return;
+  const rect=joystick.getBoundingClientRect();
+  stickDrag={id:e.pointerId,x:rect.left+rect.width/2,y:rect.top+rect.height/2,
+    radius:(rect.width-stick.getBoundingClientRect().width)/2};
+  joystick.setPointerCapture(e.pointerId);
+  moveStick(e);
+};
+joystick.onpointermove=moveStick;
+joystick.onpointerup=joystick.onpointercancel=joystick.onlostpointercapture=e=>{
+  if(stickDrag?.id===e.pointerId)resetStick();
+};
+window.addEventListener('resize',resetStick);
 for(const btn of document.querySelectorAll('[data-key]')){
   btn.onpointerdown=e=>{
     btn.setPointerCapture(e.pointerId);

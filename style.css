@@ -20,7 +20,7 @@ i svg{height:20px;width:20px}
 #markers svg{width:16px;height:16px}
 #markers button.selected,#markers button:hover{background:var(--green);color:white;box-shadow:0 0 0 2px #ffffffda,0 4px 16px #083e4055}
 #markers .selected i,#markers button:hover i{color:white}
-header,nav,aside,.actions,section,footer,#credit,#walk{position:fixed;display:flex;align-items:center}
+header,nav,aside,.actions,section,footer,#credit{position:fixed;display:flex;align-items:center}
 header,nav,.actions{top:var(--edge)}
 header{left:var(--edge);padding:11px 18px 11px 13px;gap:10px}
 header svg{color:var(--green);width:41px;height:41px}
@@ -56,15 +56,7 @@ footer button:hover img{transform:scale(1.12)}
 footer span{display:flex;position:absolute;inset:0;background:linear-gradient(#12373100 28%,#0c2828aa 100%);align-items:flex-end;justify-content:center;color:white;text-shadow:0 1px 4px #0008;font-weight:600;font-size:14px;padding:0 0 8px}
 footer button.selected{outline:3px solid var(--green);outline-offset:1px}
 #credit{right:var(--edge);bottom:18px;font-size:11px;color:#223736;text-decoration:none;background:#ffffffe0;padding:3px 7px;border-radius:5px}
-#walk{display:none}
-.walking #walk{grid-template-columns:repeat(3,42px);bottom:var(--edge);right:var(--edge);padding:5px;gap:2px;touch-action:none}
-@media(any-pointer:coarse),(max-width:760px){.walking #walk{display:grid}}
-#walk button{height:42px;border-radius:12px;touch-action:none}
-#walk button.down{background:#bee6d8}
-#walk button:first-child{grid-column:2}
-#walk button:nth-child(2){grid-column:1;transform:rotate(-90deg)}
-#walk button:nth-child(3){transform:rotate(180deg)}
-#walk button:nth-child(4){transform:rotate(90deg)}
+#joystick,.touchOnly{display:none}
 .inside #credit,.walking #tags,.walking #zoom{display:none}
 dialog{color:var(--ink);width:min(428px,90%);padding:26px 30px}
 dialog::backdrop{background:#09282766}
@@ -157,7 +149,7 @@ h3{font-size:15px;color:var(--green);margin:19px 0 5px}
  footer button{height:60px;width:83px}
  footer span{font-size:12px;padding-bottom:6px}
  #credit{bottom:1px;font-size:9px}
- section,.walking #walk{bottom:114px}
+ section{bottom:114px}
  section{padding:13px;width:198px}
  h1{font-size:23px}
  #desc{display:none}
@@ -169,8 +161,6 @@ h3{font-size:15px;color:var(--green);margin:19px 0 5px}
  nav button{padding:8px 11px}
  aside{top:45%;gap:8px}
  #markers button{font-size:12px;padding:7px 10px}
- .walking #walk{grid-template-columns:repeat(3,34px)}
- #walk button{height:34px}
  section{width:170px}
  .eyebrow{font-size:11px}
  #go{padding:0 9px;font-size:13px;gap:5px}
@@ -184,7 +174,7 @@ h3{font-size:15px;color:var(--green);margin:19px 0 5px}
  aside{gap:4px}
  footer,.inside footer{left:50%;bottom:10px;max-width:calc(100% - 375px);padding:7px}
  footer button{width:77px;height:54px}
- section,.walking #walk{bottom:10px}
+ section{bottom:10px}
  section{width:163px;padding:10px}
  h1{font-size:20px;margin:0}
  #go{margin-top:6px;height:32px;padding:0 7px;gap:4px;font-size:13px;white-space:nowrap}
@@ -198,7 +188,7 @@ h3{font-size:15px;color:var(--green);margin:19px 0 5px}
 @media(min-aspect-ratio:21/9){#tourVideo{object-fit:contain}}
 @media(min-aspect-ratio:1/1){#tourVideo.portrait{object-fit:contain}}
 @media(max-aspect-ratio:1/1){#tourVideo.landscape{object-fit:contain}}
-.intro :is(nav,.actions,aside,#info,#player,#walk,footer,#interact,#markers){display:none}
+.intro :is(nav,.actions,aside,#info,#player,footer,#interact,#markers){display:none}
 .intro #film{display:block;position:fixed;inset:0;pointer-events:none;background:linear-gradient(transparent 57%,#071e1c09 67%,#08211fc2)}
 .intro header{background:none;box-shadow:none;border:0;color:#fff;filter:drop-shadow(0 2px 5px #11332fc9)}
 .intro header :is(strong,small,svg){color:white}
@@ -213,7 +203,7 @@ h3{font-size:15px;color:var(--green);margin:19px 0 5px}
 /* Exploration controls */
 .walking{--hud:#0f1319dc;--gold:#ffcc46;--radar:clamp(236px,18vw,274px)}
 .walking:not(.intro) header,.walking.inside #openMap{display:none}
-.walking :is(nav,.actions button,aside button,#walk,#player,footer,dialog){
+.walking :is(nav,.actions button,aside button,#player,footer,dialog){
   color:white;background:var(--hud);border:none;border-radius:2px;box-shadow:0 2px 5px #0003
 }
 .walking nav{left:var(--edge);transform:none;padding:0;font-weight:700}
@@ -224,7 +214,7 @@ h3{font-size:15px;color:var(--green);margin:19px 0 5px}
 .walking aside{top:calc(var(--edge) + var(--unit) + 6px);transform:none}
 .walking #needle{fill:white}
 .walking #needle path:last-child{fill:#e2e1dc}
-.walking button:not(.selected):hover,#walk button.down{background:#f8f5eb;color:#15181c}
+.walking button:not(.selected):hover{background:#f8f5eb;color:#15181c}
 .walking #compass:hover #needle{fill:#15181c}
 .walking:not(.intro) #player{
   position:fixed;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;left:var(--edge);bottom:var(--edge);
@@ -270,7 +260,7 @@ kbd{font:600 12px/20px "Segoe UI";display:inline-block;min-width:21px;border-rad
  .actions{gap:6px}
 }
 @media(max-width:900px){
- .walking:not(.inside) #walk,.walking:not(.inside) #player{bottom:22px}
+ .walking:not(.inside) #player{bottom:22px}
  .walking.inside #player{bottom:114px}
  .walking.inside #location{bottom:120px}
  nav button{padding-inline:9px}
@@ -305,24 +295,18 @@ kbd{font:600 12px/20px "Segoe UI";display:inline-block;min-width:21px;border-rad
 @media(max-height:570px){
  header{display:none}
  nav{top:10px;left:10px;transform:none}
- .walking.inside #player,.walking:not(.inside) #player,.walking:not(.inside) #walk{bottom:10px}
+ .walking.inside #player,.walking:not(.inside) #player{bottom:10px}
  .walking{--radar:194px}
  .walking nav button{padding:7px 9px}
  .walking:not(.intro) #interact{top:52px}
  #choose img{width:34px;height:34px}
  #pov kbd,#choose i{display:none}
- .walking #walk{grid-template-columns:repeat(3,34px)}
- #walk button{height:34px}
 }
 @media(max-height:570px) and (max-width:615px){
  nav i,#screen,#tags{display:none}
  nav button{padding:7px 5px;font-size:12px}
  .walking footer{display:none}
  .walking nav button{padding:7px 5px}
-}
-@media(any-pointer:coarse),(max-width:760px){
- .walking:not(.intro) #location{bottom:139px}
- .walking.inside:not(.intro) #location{bottom:215px}
 }
 @media(max-width:540px){
  .walking nav{top:var(--edge)}
@@ -419,18 +403,8 @@ body:not(.armed) #fireHint,body:not(.riding) #exitHint{opacity:.58}
 #aim[data-hit=npc]{color:#54fff5}
 #aim[data-hit]::before,#aim[data-hit]::after{content:"";position:absolute;top:50%;left:50%;width:34px;height:3px;background:linear-gradient(currentColor,currentColor) left/8px 100% no-repeat,linear-gradient(currentColor,currentColor) right/8px 100% no-repeat;filter:drop-shadow(0 1px 1px #111);transform:translate(-50%,-50%) rotate(45deg)}
 #aim[data-hit]::after{transform:translate(-50%,-50%) rotate(-45deg)}
-@media(max-width:760px),(any-pointer:coarse){
- #garage kbd,#fire kbd,#fire b,#fire span{display:none}
- .armed #fireHint,#fire i{display:flex}
- .armed:not(.intro) #fire{position:fixed;right:var(--edge);bottom:164px;border-radius:50%;padding:13px;background:var(--hud)}
- .armed:not(.intro) #location{display:none}
- #altitude{top:auto;bottom:220px}
- .walking nav{top:var(--edge)}
-}
 @media(max-height:470px){
  .walking:not(.inside) #openMap{display:none}
- .armed:not(.intro) #fire{bottom:100px}
- #altitude{bottom:104px;right:calc(var(--edge) + 55px)}
 }
 @media(max-width:370px){
  .walking .actions #screen,body:not(.walking) header svg{display:none}
@@ -443,22 +417,59 @@ body:not(.armed) #fireHint,body:not(.riding) #exitHint{opacity:.58}
  .cockpit:has(#restore:not([hidden])) #player #openMap{top:calc(var(--edge) + 140px)}
  .cockpit:not(.intro) #location{top:calc(var(--edge) + 155px);bottom:auto}
  .cockpit #altitude{top:40%;bottom:auto}
- @media(any-pointer:coarse),(max-width:760px){
-  .cockpit.armed:not(.intro) #fire{top:calc(var(--edge) + 150px);bottom:auto}
- }
 }
 @media(max-width:700px){
   .walking:not(.inside):not(.intro) #keyHints{font-size:11px;gap:9px}
   #keyHints>span{min-height:29px}
   #keyHints kbd{min-width:16px;font-size:11px;line-height:16px;padding:0 2px}
 }
-@media(max-width:639px){
+@media(max-width:639px) and (pointer:fine){
   .walking:not(.inside):not(.intro) #keyHints{bottom:20px}
-  .walking:not(.inside) :is(#player,#walk){bottom:55px}
+  .walking:not(.inside) #player{bottom:55px}
   .walking:not(.inside):not(.cockpit) #location{bottom:142px}
   @media(max-height:570px){
     .walking:not(.inside):not(.intro) #keyHints{bottom:5px}
-    .walking:not(.inside) :is(#player,#walk){bottom:39px}
-    .armed:not(.intro) #fire{bottom:128px}
+    .walking:not(.inside) #player{bottom:39px}
   }
+}
+/* Touch controls */
+@media(pointer:coarse){
+ .touchOnly{display:revert}
+ kbd,.keyboardOnly,#keyHints>span,#fire b,#fire span{display:none}
+ .walking:not(.inside):not(.intro) #keyHints{display:contents}
+ .walking nav{top:var(--edge)}
+ .walking{
+   --stick-size:clamp(108px,31vh,148px);
+   --stick-bottom:max(16px,var(--edge));
+   --stick-right:max(24px,var(--edge));
+   --above-stick:calc(var(--stick-bottom) + var(--stick-size) + 10px)
+ }
+ .walking:not(.intro) #joystick{
+   position:fixed;right:var(--stick-right);bottom:var(--stick-bottom);width:var(--stick-size);aspect-ratio:1;
+   display:grid;place-items:center;touch-action:none;border-radius:50%;background:#10182080;
+   box-shadow:inset 0 0 0 2px #ffffff80,0 2px 8px #0004
+ }
+ #joystick::before{
+   content:"";position:absolute;inset:7%;border-radius:50%;border:1px dashed #fffa;pointer-events:none
+ }
+ #stick{
+   width:42%;aspect-ratio:1;border-radius:50%;pointer-events:none;background:var(--gold);
+   box-shadow:0 2px 6px #0007,inset 0 0 0 2px #ffebac,inset 0 -4px 0 #b67a24
+ }
+ .walking:not(.inside) #player{bottom:var(--edge)}
+ .walking:not(.intro) #location,.walking.inside:not(.intro) #location{
+   top:auto;bottom:var(--above-stick);right:var(--stick-right)
+ }
+ #fire i{display:flex}
+ .armed:not(.intro) #fire{
+   position:fixed;right:var(--stick-right);bottom:var(--above-stick);
+   border-radius:50%;padding:14px;background:var(--hud)
+ }
+ .armed:not(.intro) #location{display:none}
+ .airborne #altitude{
+   top:auto;bottom:var(--stick-bottom);right:calc(var(--stick-right) + var(--stick-size) + 12px)
+ }
+ @media(min-height:571px) and (max-width:900px){
+   .walking.inside{--stick-bottom:114px}
+ }
 }

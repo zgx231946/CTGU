@@ -82,7 +82,7 @@
     <button id="openMap" title="打开校园地图" aria-label="打开校园地图"><canvas id="radar" width="448" height="256"></canvas></button>
     <button id="garage"><i data-icon="car"></i><span>载具与武器</span><kbd>G</kbd></button>
     <button id="choose" title="选择角色"><img id="portrait" alt=""><span><small>切换角色</small><b id="nickname"></b></span><i data-icon="up"></i></button>
-    <button id="pov" title="切换视角 (V)"><i data-icon="eye"></i><span></span><kbd>V</kbd></button>
+    <button id="pov" title="切换视角"><i data-icon="eye"></i><span></span><kbd>V</kbd></button>
   </div>
   <div id="drive">
     <div id="gauge"><span id="speed"></span> KM/H <span id="height"></span></div>
@@ -91,7 +91,7 @@
   <div id="altitude"><button data-key="KeyR">升</button><button data-key="KeyF">降</button></div>
   <div id="aim"></div>
   <button id="restore" hidden>复原校园</button>
-  <div id="keyHints" role="group" aria-label="户外快捷键">
+  <div id="keyHints" role="group" aria-label="户外操作">
     <span><kbd>G</kbd>选择装备</span>
     <span id="fireHint"><kbd>空格</kbd>发射</span>
     <button id="fire" aria-label="发射"><i data-icon="burst"></i><kbd>空格</kbd><b>发射</b><span></span></button>
@@ -100,11 +100,8 @@
   </div>
   <div id="location"><span id="district"></span><small>三峡大学 &nbsp; / &nbsp; CTGU</small></div>
   <button id="interact"><kbd>E</kbd><span></span><i data-icon="arrow"></i></button>
-  <div id="walk" class="panel">
-    <button data-key="KeyW" aria-label="向前"><i data-icon="up"></i></button>
-    <button data-key="KeyA" aria-label="向左"><i data-icon="up"></i></button>
-    <button data-key="KeyS" aria-label="向后"><i data-icon="up"></i></button>
-    <button data-key="KeyD" aria-label="向右"><i data-icon="up"></i></button>
+  <div id="joystick" role="group" aria-label="移动摇杆">
+    <div id="stick"></div>
   </div>
   <footer id="tour" class="panel" aria-label="快速切换地点"></footer>
   <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
@@ -130,14 +127,15 @@
     <button id="close" aria-label="关闭"><i data-icon="close"></i></button>
     <h2>漫游指南</h2>
     <h3>户外与图书馆</h3>
-    <p>拖动环顾，用 WASD、方向键或触屏方向键移动。按住 Shift 快跑。点击左下角头像换角色，按 V 或点击视角按钮切换第一、第三人称。</p>
+    <p class="touchOnly">拖动右下角摇杆移动，轻推慢走，在户外推到底快跑。另一只手滑动画面可以同时环顾。点左下角头像换角色，点旁边的视角按钮切换第一、第三人称。</p>
+    <p class="keyboardOnly">拖动环顾，用 WASD 或方向键移动。按住 Shift 快跑。点击左下角头像换角色，按 V 或点击视角按钮切换第一、第三人称。</p>
     <h3>四季与昼夜</h3>
     <p>点击右上角天气图标，切换季节会自动搭配天气，也可以单独选择晴天、多云、雨天或雪天。拖动时间条或选择时段可定格光照，开启自动昼夜后每 4 分钟循环一天。</p>
     <h3>探索地点</h3>
-    <p>户外按 G 选择载具与武器。W/S 前进或倒退，A/D 转向，飞机 R/F 升降，X 下车。拖动瞄准，按住空格或发射键连续射击。击中行人和车流时准星闪青光。霰弹枪和火箭筒可击碎外墙和树木，点击“复原校园”恢复。</p>
-    <p>靠近地标时按 E 或点击提示，可查看介绍、进入图书馆或返回室外。按 Esc 离开室内。点击地图标记或下方缩略图可快速换地点。</p>
+    <p><span class="touchOnly">点左下角黄色按钮选择载具与武器。上下推摇杆前进或倒退，左右推转向。飞行时按住“升”或“降”调整高度。点速度表旁的按钮离开载具。滑动瞄准，按住发射按钮连续射击。</span><span class="keyboardOnly">户外按 G 选择载具与武器。W/S 前进或倒退，A/D 转向，飞机 R/F 升降，X 下车。拖动瞄准，按住空格或发射键连续射击。</span>击中行人和车流时准星闪青光。霰弹枪和火箭筒可击碎外墙和树木，点击“复原校园”恢复。</p>
+    <p>靠近地标时<span class="keyboardOnly">按 E 或</span>点击提示，可查看介绍、进入图书馆或返回室外。<span class="touchOnly">点“户外漫游”也可离开图书馆。</span><span class="keyboardOnly">按 Esc 离开室内。</span>点击地图标记或下方缩略图可快速换地点。</p>
     <h3>校园地图</h3>
-    <p>室外小地图随镜头旋转，白色箭头指示朝向，黄点标记地标。点击小地图进入鸟瞰，拖动旋转，右键拖动平移，滚轮缩放。触屏可双指平移或捏合。点击右上角播放按钮可重看巡游。</p>
+    <p><span class="touchOnly">点“校园地图”进入鸟瞰，单指拖动旋转，双指拖动平移，捏合或张开双指缩放。</span><span class="keyboardOnly">室外小地图随镜头旋转，白色箭头指示朝向，黄点标记地标。点击小地图进入鸟瞰，拖动旋转，右键拖动平移，滚轮缩放。</span>点击右上角播放按钮可重看巡游。</p>
     <p class="note">基于主校区原始沙盘和 OpenStreetMap 数据。图书馆阅览区参照实景影像建模，尺寸与布局为示意，仅供浏览。</p>
   </dialog>
   <div id="loading" role="status">正在载入三峡大学校园…</div>
